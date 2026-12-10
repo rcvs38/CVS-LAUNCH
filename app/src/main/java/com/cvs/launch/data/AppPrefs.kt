@@ -44,9 +44,66 @@ class AppPrefs private constructor(context: Context) {
         get() = sp.getLong(KEY_LAST_UPDATE_CHECK, 0L)
         set(value) = sp.edit().putLong(KEY_LAST_UPDATE_CHECK, value).apply()
 
+    var autoCarHotspot: Boolean
+        get() = sp.getBoolean(KEY_AUTO_CAR_HOTSPOT, false)
+        set(value) = sp.edit().putBoolean(KEY_AUTO_CAR_HOTSPOT, value).apply()
+
     var lastSpeedKmh: Int
         get() = sp.getInt(KEY_LAST_SPEED, 0)
         set(value) = sp.edit().putInt(KEY_LAST_SPEED, value).apply()
+
+    fun getFavorites(category: String): List<String> {
+        val key = when (category) {
+            "radio" -> KEY_FAV_RADIO
+            "navi" -> KEY_FAV_NAVI
+            "music" -> KEY_FAV_MUSIC
+            "apps" -> KEY_FAV_APPS
+            else -> return emptyList()
+        }
+        val csv = sp.getString(key, "") ?: ""
+        return if (csv.isBlank()) emptyList() else csv.split(",").filter { it.isNotBlank() }
+    }
+
+    fun addFavorite(category: String, packageName: String) {
+        val key = when (category) {
+            "radio" -> KEY_FAV_RADIO
+            "navi" -> KEY_FAV_NAVI
+            "music" -> KEY_FAV_MUSIC
+            "apps" -> KEY_FAV_APPS
+            else -> return
+        }
+        val current = getFavorites(category)
+        if (packageName !in current) {
+            sp.edit().putString(key, (current + packageName).joinToString(",")).apply()
+        }
+    }
+
+    fun removeFavorite(category: String, packageName: String) {
+        val key = when (category) {
+            "radio" -> KEY_FAV_RADIO
+            "navi" -> KEY_FAV_NAVI
+            "music" -> KEY_FAV_MUSIC
+            "apps" -> KEY_FAV_APPS
+            else -> return
+        }
+        val current = getFavorites(category).filter { it != packageName }
+        sp.edit().putString(key, current.joinToString(",")).apply()
+    }
+
+    fun toggleFavorite(category: String, packageName: String): Boolean {
+        val current = getFavorites(category)
+        if (packageName in current) {
+            removeFavorite(category, packageName)
+            return false
+        } else {
+            addFavorite(category, packageName)
+            return true
+        }
+    }
+
+    fun isFavorite(category: String, packageName: String): Boolean {
+        return packageName in getFavorites(category)
+    }
 
     companion object {
         private const val PREFS_NAME = "cvs_launcher_prefs"
@@ -59,6 +116,11 @@ class AppPrefs private constructor(context: Context) {
         private const val KEY_AUTO_UPDATE = "auto_update_check"
         private const val KEY_LAST_UPDATE_CHECK = "last_update_check"
         private const val KEY_LAST_SPEED = "last_speed"
+        private const val KEY_AUTO_CAR_HOTSPOT = "auto_car_hotspot"
+        private const val KEY_FAV_RADIO = "fav_radio"
+        private const val KEY_FAV_NAVI = "fav_navi"
+        private const val KEY_FAV_MUSIC = "fav_music"
+        private const val KEY_FAV_APPS = "fav_apps"
 
         @Volatile
         private var instance: AppPrefs? = null

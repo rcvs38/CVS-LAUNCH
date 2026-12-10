@@ -71,6 +71,15 @@ class Strings(val lang: Lang) {
     // Status / weather
     val bluetooth = pick("Bluetooth", "Bluetooth")
     val wifi = pick("Wi-Fi", "WLAN")
+    val hotspot = pick("Taşınabilir Hotspot", "Mobiler Hotspot")
+    val quickConnect = pick("Hızlı Bağlantı", "Schnelle Verbindung")
+    val quickConnectHint = pick("Wi-Fi ve İnternet paylaşımı ayarları", "Wi‑Fi‑ und Tethering‑Einstellungen")
+    val autoCarHotspot = pick("Araç Bluetooth'u bağlandığında Hotspot aç", "Hotspot bei Fahrzeug-Bluetooth automatisch aktivieren")
+    val autoCarHotspotHint = pick("Telefon araç Bluetooth'una bağlandığında Kişisel Erişim Noktası otomatik açılır", "Persönlichen Hotspot automatisch starten, wenn Telefon mit Fahrzeug-Bluetooth verbunden ist")
+    val connected = pick("Bağlı", "Verbunden")
+    val disconnected = pick("Bağlı değil", "Nicht verbunden")
+    val on = pick("Açık", "Ein")
+    val off = pick("Kapalı", "Aus")
     val weather = pick("Hava Durumu", "Wetter")
     val weatherClear = pick("Açık", "Klar")
     val weatherPartly = pick("Parçalı bulutlu", "Teilweise bewölkt")
@@ -138,6 +147,10 @@ class Strings(val lang: Lang) {
         "Medya bilgisi için bildirim erişimi gerekir; düğmeler aktif medya uygulamasını kontrol eder.",
         "Für Medieninfos ist Benachrichtigungszugriff nötig; Tasten steuern die aktive Medien-App."
     )
+    // App Picker Enhancements
+    val favorites = pick("Favoriler", "Favoriten")
+    val internalTools = pick("Dahili Araçlar", "Interne Tools")
+    val longPressToPin = pick("Uzun basarak favorilere ekle", "Lang drücken zum Pinnen")
 
     // Bluetooth
     val pairedDevices = pick("Eşleştirilmiş Cihazlar", "Gekoppelte Geräte")
@@ -155,7 +168,6 @@ class Strings(val lang: Lang) {
         "Sistemden kaldırılamadı; sistem Bluetooth ayarlarından kaldırın.",
         "Konnte nicht aus dem System entfernt werden; bitte in den Bluetooth-Einstellungen löschen."
     )
-    val connected = pick("Bağlı", "Verbunden")
     val notConnected = pick("Bağlı değil", "Nicht verbunden")
     val savedAt = pick("Kayıt", "Gespeichert")
     val lastConnected = pick("Son bağlantı", "Zuletzt verbunden")
@@ -243,6 +255,25 @@ class Strings(val lang: Lang) {
     val notifications = pick("Bildirimler", "Benachrichtigungen")
     val appDrawer = pick("UYGULAMALAR", "APPS")
     val pairFirst = pick("Önce bir telefon eşleştirin", "Zuerst ein Telefon koppeln")
+
+    // Parking
+    val parkSave = pick("Parken", "Parken")
+    val parkFind = pick("Aracımı Bul", "Auto finden")
+    val parkSaved = pick("Park yeri kaydedildi", "Parkposition gespeichert")
+    val parkCleared = pick("Park yeri silindi", "Parkposition gelöscht")
+    val parkNoGps = pick("GPS konumu alınamadı", "GPS-Position nicht verfügbar")
+    val parkWalkNav = pick("Araca Git (Yürüme Rotası)", "Zum Auto laufen (Fußweg)")
+    val parkUpdate = pick("Yeni Konum Kaydet / Sil", "Neue Position speichern / Löschen")
+    val parkSavedAt = pick("Park edildi: ", "Geparkt: ")
+
+    // Navigation App Picker
+    val naviAppPickerTitle = pick("Navigasyon Uygulaması Seç", "Navigations-App wählen")
+    val naviAppPickerSubtitle = pick("Hedefe gitmek için bir navigasyon uygulaması seçin", "Wählen Sie eine Navigations-App für das Ziel")
+    val allAppsOption = pick("Tüm Uygulamalardan Seç", "Aus allen Apps wählen")
+
+    // Return to Phone
+    val returnToPhone = pick("Telefona Dön", "Zum Telefon")
+    val returnToPhoneDesc = pick("Sistem ana ekranına dön", "Zum System-Startbildschirm")
 
     fun weatherText(code: Int?): String = when (code) {
         null -> weatherUnknown

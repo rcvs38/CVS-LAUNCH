@@ -1,5 +1,7 @@
 package com.cvs.launch
 
+import android.content.Intent
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,12 +23,15 @@ import com.cvs.launch.core.AppLauncher
 import com.cvs.launch.core.LaunchableApp
 import com.cvs.launch.core.MenuTarget
 import com.cvs.launch.core.SplitScreenController
+import com.cvs.launch.data.AllAppsRepository
 import com.cvs.launch.data.AppPrefs
 import com.cvs.launch.data.BtDeviceStore
 import com.cvs.launch.data.ContactStore
 import com.cvs.launch.i18n.Lang
 import com.cvs.launch.i18n.LocalStrings
 import com.cvs.launch.i18n.Strings
+import com.cvs.launch.services.CvsSplitScreenService
+import com.cvs.launch.services.CvsSplitScreenServiceHolder
 import com.cvs.launch.services.FloatingControlService
 import com.cvs.launch.ui.AdminLoginScreen
 import com.cvs.launch.ui.AdminPanelScreen
@@ -49,7 +54,9 @@ enum class Screen { Home, Settings, Bluetooth, Contacts, AdminLogin, AdminPanel 
 private data class PickerRequest(
     val title: String,
     val apps: List<LaunchableApp>,
-    val onPick: (LaunchableApp, Boolean) -> Unit
+    val onPick: (LaunchableApp, Boolean) -> Unit,
+    val category: AllAppsRepository.FavoriteCategory = AllAppsRepository.FavoriteCategory.APPS,
+    val internalTools: List<AllAppsRepository.InternalTool> = emptyList()
 )
 
 @Composable
@@ -115,17 +122,35 @@ fun CVSApp(activity: MainActivity) {
         MenuTarget.APPS -> strings.allApps
     }
 
+    fun categoryFor(target: MenuTarget): AllAppsRepository.FavoriteCategory = when (target) {
+        MenuTarget.RADIO -> AllAppsRepository.FavoriteCategory.RADIO
+        MenuTarget.NAVI -> AllAppsRepository.FavoriteCategory.NAVI
+        MenuTarget.MUSIC -> AllAppsRepository.FavoriteCategory.MUSIC
+        MenuTarget.APPS -> AllAppsRepository.FavoriteCategory.APPS
+        else -> AllAppsRepository.FavoriteCategory.APPS
+    }
+
+    fun internalToolsFor(target: MenuTarget): List<AllAppsRepository.InternalTool> = when (target) {
+        MenuTarget.RADIO -> AllAppsRepository.getInternalTools(context, AllAppsRepository.FavoriteCategory.RADIO)
+        MenuTarget.NAVI -> AllAppsRepository.getInternalTools(context, AllAppsRepository.FavoriteCategory.NAVI)
+        MenuTarget.MUSIC -> AllAppsRepository.getInternalTools(context, AllAppsRepository.FavoriteCategory.MUSIC)
+        else -> emptyList()
+    }
+
     fun openFinder(target: MenuTarget) {
+        val cat = categoryFor(target)
         picker = PickerRequest(
             title = titleFor(target),
             apps = AppLauncher.appsForTarget(context, target),
-            onPick = launchApp
+            onPick = launchApp,
+            category = cat,
+            internalTools = internalToolsFor(target)
         )
     }
 
     val onMenu: (MenuTarget) -> Unit = { target ->
         if (target == MenuTarget.APPS) {
-            picker = PickerRequest(strings.allApps, allApps(), launchApp)
+            openFinder(target)
         } else {
             val launched = AppLauncher.launchTarget(context, target, split = false)
             if (!launched) {
@@ -152,6 +177,29 @@ fun CVSApp(activity: MainActivity) {
         toast(strings.merge)
     }
 
+    // New split-screen toggle using AccessibilityService
+    val toggleSplitScreen: () -> Unit = {
+        if (CvsSplitScreenService.isEnabled(context)) {
+            CvsSplitScreenServiceHolder.instance?.requestToggle()
+            toast(strings.split)
+            // Split-screen modu tetiklendikten sonra, kullanıcının ikinci uygulamayı seçebilmesi için
+            // sistem ana ekranına (CATEGORY_HOME) geçiş yap
+            val handler = android.os.Handler(Looper.getMainLooper())
+            handler.postDelayed({
+                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(homeIntent)
+            }, 500L) // Kısa bir gecikme ile split-screen animasyonu tamamlanana kadar bekle
+        } else {
+            // Show dialog to enable accessibility service
+            // For now, just open settings
+            CvsSplitScreenService.openAccessibilitySettings(context)
+            toast("Erişilebilirlik izni gerekli: Ayarlar açıldı")
+        }
+    }
+
     fun chooseSplitApps() {
         picker = PickerRequest(
             title = "${strings.navi} · ${strings.chooseApp}",
@@ -169,7 +217,9 @@ fun CVSApp(activity: MainActivity) {
                         toast(strings.saved)
                     }
                 )
-            }
+            },
+            category = AllAppsRepository.FavoriteCategory.APPS,
+            internalTools = emptyList()
         )
     }
 
@@ -223,7 +273,7 @@ fun CVSApp(activity: MainActivity) {
                     Screen.Home -> LauncherScreen(
                         onMenu = onMenu,
                         onSettings = { screen = Screen.Settings },
-                        onSplit = splitPairNow,
+                        onSplit = toggleSplitScreen,
                         onMerge = mergeNow
                     )
 
@@ -272,7 +322,8 @@ fun CVSApp(activity: MainActivity) {
                             onRequestPermissions = { requestPermissions() },
                             missingPermissions = missing,
                             versionName = BuildConfig.VERSION_NAME,
-                            repo = prefs.repo
+                            repo = prefs.repo,
+                            autoCarHotspot = prefs.autoCarHotspot
                         )
                     }
 
@@ -320,7 +371,9 @@ fun CVSApp(activity: MainActivity) {
                         title = request.title,
                         apps = request.apps,
                         onDismiss = { picker = null },
-                        onPick = { app, split -> request.onPick(app, split) }
+                        onPick = { app, split -> request.onPick(app, split) },
+                        category = request.category,
+                        internalTools = request.internalTools
                     )
                 }
             }

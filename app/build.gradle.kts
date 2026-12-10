@@ -8,6 +8,21 @@ android {
     namespace = "com.cvs.launch"
     compileSdk = 35
 
+    // Release signing config - auto-generated keystore
+    val releaseKeystore = file("../cvs-launcher-release.keystore")
+    val releaseStorePassword = "cvslauncher123"
+    val releaseKeyAlias = "cvs-launcher"
+    val releaseKeyPassword = "cvslauncher123"
+
+    signingConfigs {
+        create("release") {
+            storeFile = releaseKeystore
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+
     defaultConfig {
         applicationId = "com.cvs.launch"
         minSdk = 26
@@ -33,7 +48,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

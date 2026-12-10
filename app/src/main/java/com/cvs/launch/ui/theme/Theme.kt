@@ -38,6 +38,7 @@ object Cvs {
     val TextDim = Color(0xFFBCE9D9)
     val Danger = Color(0xFFFF5C5C)
     val Amber = Color(0xFFFFD166)
+    val AmberDeep = Color(0xFFE8B000)
     val Sky = Color(0xFFBFF8FF)
 
     val PanelBrush = Brush.linearGradient(
@@ -48,6 +49,10 @@ object Cvs {
 
     val ButtonBrush = Brush.verticalGradient(
         colors = listOf(Color(0xFF1B8C67), Color(0xFF0B533B), Color(0xFF073628))
+    )
+
+    val ButtonBrushDark = Brush.verticalGradient(
+        colors = listOf(Color(0xFF1A211F), Color(0xFF0D1510))
     )
 
     val BorderBrush = Brush.linearGradient(

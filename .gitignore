@@ -1,28 +1,60 @@
-# Gradle / Android Studio
-.gradle/
+# Gradle
+.gradle
 build/
-/local.properties
-/captures
-.externalNativeBuild
-.cxx
-local.properties
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build.gradle.kts
+!**/src/main/**/build.gradle
+*.iml
 
-# Android Studio / IntelliJ
+# Local configuration
+local.properties
+*.local.properties
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
 .idea/
 *.iml
-*.hprof
-.DS_Store
+*.iws
+*.ipr
+out/
+*.class
+*.log
 
-# Keystore / secrets
+# Android
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+bin/
+gen/
+.gradle/
+local.properties
+captures/
+.externalNativeBuild/
+*.keystore
+!/gradle/wrapper/gradle-wrapper.jar
+!/**/src/main/**/build.gradle.kts
+
+# Kotlin
+*.kt.metadata
+
+# Compose
+compose-build/
+
+# Build outputs
+app/build/
+build/
+*.apk
+*.aab
+
+# Signing
 *.jks
 *.keystore
 keystore.properties
-release.properties
 
-# OS
-Thumbs.db
-desktop.ini
-
-# Local test artifacts
-screenshot_*.png
-crop_*.png
+# Debug
+*.hprof

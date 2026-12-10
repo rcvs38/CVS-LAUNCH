@@ -5,4 +5,5 @@
     <string name="notification_channel_control_desc">Split-Screen- und Home-Kontrollleiste</string>
     <string name="notification_control_title">CVS Kontrollleiste aktiv</string>
     <string name="notification_control_text">Teilen / Zusammenführen am Bildschirmrand.</string>
+    <string name="hotspot_auto_starting">Fahrzeug‑Bluetooth verbunden – Hotspot startet …</string>
 </resources>

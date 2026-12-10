@@ -87,7 +87,8 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
-            android:screenOrientation="unspecified"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Theme.CVSLauncher.FullScreen"
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter>
@@ -142,6 +143,20 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Accessibility Service for global split-screen toggle -->
+        <service
+            android:name=".services.CvsSplitScreenService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="@string/split_screen_service_name">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
     </application>
 
 </manifest>

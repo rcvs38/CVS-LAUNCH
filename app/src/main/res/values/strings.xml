@@ -5,4 +5,26 @@
     <string name="notification_channel_control_desc">Bölünmüş ekran ve ana ekran kontrol barı</string>
     <string name="notification_control_title">CVS Kontrol Barı etkin</string>
     <string name="notification_control_text">Böl / birleşt düğmeleri ekranın kenarında.</string>
+    <string name="hotspot_auto_starting">Araç Bluetooth bağlandı - Hotspot açılıyor...</string>
+
+    <!-- Accessibility Service for Split Screen -->
+    <string name="split_screen_service_name">CVS Split Screen Service</string>
+    <string name="split_screen_service_desc">Global bölünmüş ekran (split-screen) açma/kapama işlemi için erişilebilirlik servisi.</string>
+
+    <!-- App Picker Enhancements -->
+    <string name="favorites">Favoriler</string>
+    <string name="all_apps">Tüm Uygulamalar</string>
+    <string name="internal_tools">Dahili Araçlar</string>
+    <string name="pin_to_favorites">Favorilere Sabitle</string>
+    <string name="unpin_from_favorites">Favorilerden Kaldır</string>
+    <string name="long_press_to_pin">Uzun basarak favorilere ekle</string>
+    <string name="radio_apps">Radyo Uygulamaları</string>
+    <string name="navi_apps">Navigasyon Uygulamaları</string>
+    <string name="music_apps">Müzik Uygulamaları</string>
+    <string name="fm_radio">FM Radyo</string>
+    <string name="internet_radio">İnternet Radyosu</string>
+    <string name="local_usb_player">Dahili &amp; USB Oynatıcı</string>
+    <string name="file_manager">Dosya Yöneticisi</string>
+    <string name="maps">Haritalar</string>
+    <string name="waze">Waze</string>
 </resources>

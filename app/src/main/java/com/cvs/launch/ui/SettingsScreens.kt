@@ -110,9 +110,11 @@ fun SettingsScreen(
     onRequestPermissions: () -> Unit,
     missingPermissions: Int,
     versionName: String,
-    repo: String
+    repo: String,
+    autoCarHotspot: Boolean
 ) {
     val strings = LocalStrings.current
+    val context = LocalContext.current
     ScreenScaffold(
         title = strings.settings,
         subtitle = strings.appName,
@@ -208,6 +210,14 @@ fun SettingsScreen(
                     compact = true
                 )
             }
+            InfoText(strings.defaultLauncherHint)
+
+            CvsSwitchRow(
+                title = strings.autoCarHotspot,
+                description = strings.autoCarHotspotHint,
+                checked = autoCarHotspot,
+                onCheckedChange = { AppPrefs.get(context).autoCarHotspot = it }
+            )
             InfoText(strings.defaultLauncherHint)
             Column {
                 Text(strings.permissions, color = Cvs.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
