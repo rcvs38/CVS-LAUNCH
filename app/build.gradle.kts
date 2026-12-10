@@ -33,7 +33,7 @@ android {
         buildConfigField(
             "String",
             "GITHUB_REPO",
-            "\"${providers.gradleProperty("cvs.github.repo").getOrElse("hemtacvs/CVS-LAUNCH")}\""
+            "\"${providers.gradleProperty("cvs.github.repo").getOrElse("rcvs38/CVS-LAUNCH")}\""
         )
     }
 
