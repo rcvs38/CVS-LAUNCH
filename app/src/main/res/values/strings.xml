@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CVS Launcher</string>
+    <string name="notification_channel_control">Kontrol Barı</string>
+    <string name="notification_channel_control_desc">Bölünmüş ekran ve ana ekran kontrol barı</string>
+    <string name="notification_control_title">CVS Kontrol Barı etkin</string>
+    <string name="notification_control_text">Böl / birleşt düğmeleri ekranın kenarında.</string>
+</resources>

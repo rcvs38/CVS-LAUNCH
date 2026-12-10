@@ -1,0 +1,28 @@
+# Gradle / Android Studio
+.gradle/
+build/
+/local.properties
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.hprof
+.DS_Store
+
+# Keystore / secrets
+*.jks
+*.keystore
+keystore.properties
+release.properties
+
+# OS
+Thumbs.db
+desktop.ini
+
+# Local test artifacts
+screenshot_*.png
+crop_*.png

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CVS Launcher</string>
+    <string name="notification_channel_control">Kontrollleiste</string>
+    <string name="notification_channel_control_desc">Split-Screen- und Home-Kontrollleiste</string>
+    <string name="notification_control_title">CVS Kontrollleiste aktiv</string>
+    <string name="notification_control_text">Teilen / Zusammenführen am Bildschirmrand.</string>
+</resources>
