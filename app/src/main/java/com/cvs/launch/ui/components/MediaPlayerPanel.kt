@@ -1,13 +1,19 @@
 package com.cvs.launch.ui.components
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.net.Uri
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -30,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
@@ -88,7 +95,7 @@ fun MediaPlayerPanel(
     if (webUrl != null) {
         WebContent(
             url = webUrl,
-            note = controller.webNote ?: strings.webFallbackNote,
+            appPackage = controller.webAppPackage,
             onClose = { controller.closeWeb() },
             modifier = modifier
         )
@@ -98,7 +105,12 @@ fun MediaPlayerPanel(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Cvs.Black)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF0B3D2E), Cvs.Black),
+                    radius = 1400f
+                )
+            )
     ) {
         // 1. Background: active car logo (audio / idle) or the video surface.
         if (controller.isVideo) {
@@ -107,9 +119,9 @@ fun MediaPlayerPanel(
             CarLogoArtwork(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(26.dp),
+                    .padding(12.dp),
                 contentScale = ContentScale.Fit,
-                alpha = 0.32f
+                alpha = if (controller.isPlaying) 0.45f else 0.88f
             )
         }
 
@@ -452,52 +464,156 @@ private fun VideoSurface(controller: MediaPlaybackController, modifier: Modifier
     )
 }
 
+/**
+ * In-app WebView (YouTube). Two tiny controls only: close and hand the page
+ * over to its native app. Full-screen video is supported via WebChromeClient.
+ */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun WebContent(
     url: String,
-    note: String,
+    appPackage: String?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
     val context = LocalContext.current
+    val fullscreen = remember(context) { WebFullscreenHost(context.findActivity()) }
+
     val webView = remember(url) {
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
+            settings.loadsImagesAutomatically = true
             webViewClient = WebViewClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    if (view == null || callback == null) return
+                    fullscreen.show(view, callback)
+                }
+
+                override fun onHideCustomView() {
+                    fullscreen.hide()
+                }
+            }
             loadUrl(url)
         }
     }
+
     DisposableEffect(webView) {
         onDispose {
+            runCatching { fullscreen.hide() }
             runCatching { webView.stopLoading() }
+            runCatching { webView.loadUrl("about:blank") }
             runCatching { webView.destroy() }
         }
     }
-    Box(modifier = modifier.fillMaxSize().background(Cvs.Black)) {
-        AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = 0.86f))
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = note,
-                color = Cvs.TextDim,
-                fontSize = 9.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
-                Text(text = strings.close, color = Cvs.Mint, fontSize = 11.sp)
+
+    fun openInApp() {
+        var launched = false
+        if (!appPackage.isNullOrBlank()) {
+            val intent = context.packageManager.getLaunchIntentForPackage(appPackage)
+            if (intent != null) {
+                launched = runCatching {
+                    context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.isSuccess
             }
         }
+        if (!launched) {
+            launched = runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.isSuccess
+        }
+        if (launched) {
+            onClose()
+        } else {
+            Toast.makeText(context, strings.noAppFound, Toast.LENGTH_SHORT).show()
+        }
     }
+
+    Box(modifier = modifier.fillMaxSize().background(Cvs.Black)) {
+        AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            WebSmallButton(Icons.Filled.Close, strings.close, onClose)
+            WebSmallButton(Icons.Filled.OpenInNew, strings.openInApp, ::openInApp)
+        }
+    }
+}
+
+@Composable
+private fun WebSmallButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.Black.copy(alpha = 0.74f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = Cvs.Mint, modifier = Modifier.size(13.dp))
+        Text(
+            text = label,
+            color = Cvs.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
+
+/** Hosts the WebView full-screen video view inside the activity window. */
+private class WebFullscreenHost(private val activity: Activity?) {
+    private var view: View? = null
+    private var callback: WebChromeClient.CustomViewCallback? = null
+
+    fun show(customView: View, customViewCallback: WebChromeClient.CustomViewCallback) {
+        if (view != null) {
+            customViewCallback.onCustomViewHidden()
+            return
+        }
+        val decor = activity?.window?.decorView as? FrameLayout
+        if (decor == null) {
+            customViewCallback.onCustomViewHidden()
+            return
+        }
+        view = customView
+        callback = customViewCallback
+        decor.addView(
+            customView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+
+    fun hide() {
+        val decor = activity?.window?.decorView as? FrameLayout
+        view?.let { decor?.removeView(it) }
+        view = null
+        callback?.onCustomViewHidden()
+        callback = null
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private fun fileName(uri: Uri): String? =

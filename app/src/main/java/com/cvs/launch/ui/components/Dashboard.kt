@@ -305,6 +305,8 @@ fun HorizontalDashboard(
     var showQuickConnect by remember { mutableStateOf(false) }
     // Navigation app picker dialog
     var showNaviPicker by remember { mutableStateOf(false) }
+    // Music source picker (phone files / USB / app)
+    var showMusicMenu by remember { mutableStateOf(false) }
 
     // ---------------------------------------------------------- media pickers
     fun loadUsbTree(treeUri: String, autoPlay: Boolean) {
@@ -382,8 +384,14 @@ fun HorizontalDashboard(
                 context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         } else {
-            mediaController.showWeb(webUrl, strings.webFallbackNote)
+            mediaController.showWeb(webUrl, strings.webFallbackNote, appPackage = packageName)
         }
+    }
+
+    fun openUsbFolder() {
+        val saved = prefs.usbTreeUri
+        if (saved.isNullOrBlank()) usbTreeLauncher.launch(null)
+        else loadUsbTree(saved, autoPlay = true)
     }
 
     Box(
@@ -424,7 +432,7 @@ fun HorizontalDashboard(
             ) {
                 WingButton(text = strings.radio, onClick = onRadio, modifier = Modifier.fillMaxWidth().height(80.dp))
                 WingButton(text = strings.wingNavi, onClick = { showNaviPicker = true }, modifier = Modifier.fillMaxWidth().height(80.dp))
-                WingButton(text = strings.music, onClick = onMusic, modifier = Modifier.fillMaxWidth().height(80.dp))
+                WingButton(text = strings.music, onClick = { showMusicMenu = true }, modifier = Modifier.fillMaxWidth().height(80.dp))
             }
 
             // CENTER PANEL - Media player (audio + video, no ACTION_VIEW)
@@ -454,14 +462,14 @@ fun HorizontalDashboard(
         // 3. BOTTOM BAR
         BottomBar(
             onPhoneFiles = { phoneFilesLauncher.launch(arrayOf("audio/*", "video/*")) },
-            onUsb = {
-                val saved = prefs.usbTreeUri
-                if (saved.isNullOrBlank()) usbTreeLauncher.launch(null)
-                else loadUsbTree(saved, autoPlay = true)
-            },
+            onUsb = { openUsbFolder() },
             onUsbLongPress = { usbTreeLauncher.launch(null) },
             onYouTube = {
-                launchExternalApp("com.google.android.youtube", "https://m.youtube.com")
+                mediaController.showWeb(
+                    "https://m.youtube.com",
+                    strings.youtube,
+                    appPackage = "com.google.android.youtube"
+                )
             },
             onNetflix = {
                 launchExternalApp("com.netflix.mediaclient", "https://www.netflix.com")
@@ -490,6 +498,84 @@ fun HorizontalDashboard(
                 }
             )
         }
+
+        // Music source picker: phone files, USB/OTG or an installed app
+        if (showMusicMenu) {
+            MusicSourceDialog(
+                onDismiss = { showMusicMenu = false },
+                onPhoneFiles = {
+                    showMusicMenu = false
+                    phoneFilesLauncher.launch(arrayOf("audio/*", "video/*"))
+                },
+                onUsb = {
+                    showMusicMenu = false
+                    openUsbFolder()
+                },
+                onChooseApp = {
+                    showMusicMenu = false
+                    onMusic()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MusicSourceDialog(
+    onDismiss: () -> Unit,
+    onPhoneFiles: () -> Unit,
+    onUsb: () -> Unit,
+    onChooseApp: () -> Unit
+) {
+    val strings = LocalStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = strings.selectMediaSource,
+                color = Cvs.Mint,
+                fontWeight = FontWeight.Black
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MusicSourceOption(Icons.Filled.FolderOpen, strings.phoneFiles, onPhoneFiles)
+                MusicSourceOption(Icons.Filled.Usb, strings.usbOtg, onUsb)
+                MusicSourceOption(Icons.Filled.Apps, strings.chooseApp, onChooseApp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = strings.cancel, color = Cvs.TextDim)
+            }
+        }
+    )
+}
+
+@Composable
+private fun MusicSourceOption(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glossySurface(corner = 12.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = Cvs.Mint, modifier = Modifier.size(22.dp))
+        Text(
+            text = label,
+            color = Cvs.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

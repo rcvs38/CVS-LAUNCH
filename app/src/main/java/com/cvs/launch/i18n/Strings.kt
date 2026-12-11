@@ -357,6 +357,7 @@ class Strings(val lang: Lang) {
         "App nicht installiert; Web-Ansicht geöffnet. Wiedergabe kann wegen DRM/Sitzung eingeschränkt sein."
     )
     val openInBrowser = pick("Web'de Aç", "Im Web öffnen")
+    val openInApp = pick("Uygulamada Aç", "In App öffnen")
     // previous, next, playPause already defined above in Media section
     val play = pick("Oynat", "Abspielen")
     val pause = pick("Duraklat", "Pause")

@@ -178,6 +178,8 @@ class MediaPlaybackController(
     var webUrl by mutableStateOf<String?>(null)
     var webNote by mutableStateOf<String?>(null)
         private set
+    var webAppPackage by mutableStateOf<String?>(null)
+        private set
 
     val current: MediaItem? get() = items.getOrNull(currentIndex)
     val isVideo: Boolean get() = current?.isVideo == true
@@ -241,6 +243,7 @@ class MediaPlaybackController(
         stopPlayers()
         webUrl = null
         webNote = null
+        webAppPackage = null
         items = newItems
         currentIndex = if (newItems.isEmpty()) 0 else startIndex.coerceIn(0, newItems.lastIndex)
         errorKind = null
@@ -381,17 +384,19 @@ class MediaPlaybackController(
         }
     }
 
-    fun showWeb(url: String, note: String) {
+    fun showWeb(url: String, note: String, appPackage: String? = null) {
         pausePlayback()
         stopPlayers()
         items = emptyList()
         webUrl = url
         webNote = note
+        webAppPackage = appPackage
     }
 
     fun closeWeb() {
         webUrl = null
         webNote = null
+        webAppPackage = null
     }
 
     fun dismissError() {

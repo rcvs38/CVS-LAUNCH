@@ -132,17 +132,19 @@ fun CVSApp(activity: MainActivity) {
 
     fun openFinder(target: MenuTarget) {
         val cat = categoryFor(target)
+        val music = target == MenuTarget.MUSIC
         picker = PickerRequest(
             title = titleFor(target),
-            apps = AppLauncher.appsForTarget(context, target),
+            // MUSIC: music favourites plus the complete app list, no app lock-in.
+            apps = if (music) allApps() else AppLauncher.appsForTarget(context, target),
             onPick = launchApp,
             category = cat,
-            internalTools = internalToolsFor(target)
+            internalTools = if (music) emptyList() else internalToolsFor(target)
         )
     }
 
     val onMenu: (MenuTarget) -> Unit = { target ->
-        if (target == MenuTarget.APPS) {
+        if (target == MenuTarget.APPS || target == MenuTarget.MUSIC) {
             openFinder(target)
         } else {
             val launched = AppLauncher.launchTarget(context, target, split = false)

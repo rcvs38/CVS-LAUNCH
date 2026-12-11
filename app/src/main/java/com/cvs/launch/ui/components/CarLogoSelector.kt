@@ -2,6 +2,7 @@ package com.cvs.launch.ui.components
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
@@ -58,6 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.cvs.launch.data.AppPrefs
 import com.cvs.launch.i18n.LocalStrings
 import com.cvs.launch.ui.theme.Cvs
@@ -83,7 +86,7 @@ private sealed interface LogoState {
     data class BrandLogo(val brand: String) : LogoState
 }
 
-private fun decodeBitmap(context: Context, uri: Uri, maxSize: Int = 900): ImageBitmap? = runCatching {
+private fun decodeBitmap(context: Context, uri: Uri, maxSize: Int = 900): Bitmap? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, bounds)
@@ -97,8 +100,110 @@ private fun decodeBitmap(context: Context, uri: Uri, maxSize: Int = 900): ImageB
     val options = BitmapFactory.Options().apply { inSampleSize = sample }
     context.contentResolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, options)
-    }?.asImageBitmap()
+    }
 }.getOrNull()
+
+private fun defaultLogoBitmap(context: Context): ImageBitmap? = runCatching {
+    val drawable = ContextCompat.getDrawable(context, com.cvs.launch.R.drawable.car_logo_default)
+        ?: return@runCatching null
+    val raw = drawable.toBitmap(512, 512, Bitmap.Config.ARGB_8888)
+    processCarLogo(raw)
+}.getOrNull()
+
+/**
+ * Cleans a car logo before it is placed in the centre square:
+ *  1. If all four corners are white/light-grey, flood-fill every connected
+ *     white area (outer background + enclosed white gaps inside letters and
+ *     emblems) to transparent. Chrome/grey tones are untouched because the
+ *     threshold is very high. Already transparent logos skip this step.
+ *  2. Crop the empty border using an alpha > 10 bounding box.
+ *
+ * Uses BitmapFactory + asImageBitmap only, no image loading library.
+ */
+private fun processCarLogo(source: Bitmap): ImageBitmap? = runCatching {
+    val bitmap = source.copy(Bitmap.Config.ARGB_8888, true) ?: source
+    val width = bitmap.width
+    val height = bitmap.height
+    if (width < 2 || height < 2) return@runCatching bitmap.asImageBitmap()
+
+    val pixels = IntArray(width * height)
+    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+
+    fun alphaOf(pixel: Int): Int = (pixel ushr 24) and 0xFF
+    fun isWhite(pixel: Int): Boolean {
+        val r = (pixel shr 16) and 0xFF
+        val g = (pixel shr 8) and 0xFF
+        val b = pixel and 0xFF
+        return r > 235 && g > 235 && b > 235
+    }
+
+    val corners = intArrayOf(0, width - 1, (height - 1) * width, width * height - 1)
+    val alreadyTransparent = corners.all { alphaOf(pixels[it]) < 20 }
+    if (!alreadyTransparent) {
+        val cornersWhite = corners.all { alphaOf(pixels[it]) > 0 && isWhite(pixels[it]) }
+        if (cornersWhite) {
+            val visited = BooleanArray(pixels.size)
+            val queue = IntArray(pixels.size)
+            for (start in pixels.indices) {
+                if (visited[start]) continue
+                if (alphaOf(pixels[start]) == 0 || !isWhite(pixels[start])) {
+                    visited[start] = true
+                    continue
+                }
+                var head = 0
+                var tail = 0
+                queue[tail++] = start
+                visited[start] = true
+                while (head < tail) {
+                    val index = queue[head++]
+                    pixels[index] = pixels[index] and 0x00FFFFFF
+                    val x = index % width
+                    val y = index / width
+
+                    fun enqueue(neighbour: Int) {
+                        if (visited[neighbour]) return
+                        visited[neighbour] = true
+                        if (alphaOf(pixels[neighbour]) > 0 && isWhite(pixels[neighbour])) {
+                            queue[tail++] = neighbour
+                        }
+                    }
+
+                    if (x > 0) enqueue(index - 1)
+                    if (x < width - 1) enqueue(index + 1)
+                    if (y > 0) enqueue(index - width)
+                    if (y < height - 1) enqueue(index + width)
+                }
+            }
+            bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        }
+    }
+
+    // Crop empty margins.
+    var minX = width
+    var minY = height
+    var maxX = -1
+    var maxY = -1
+    for (y in 0 until height) {
+        val row = y * width
+        for (x in 0 until width) {
+            if (alphaOf(pixels[row + x]) > 10) {
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+            }
+        }
+    }
+    if (maxX >= minX && maxY >= minY) {
+        val croppedWidth = maxX - minX + 1
+        val croppedHeight = maxY - minY + 1
+        if (croppedWidth != width || croppedHeight != height || minX != 0 || minY != 0) {
+            return@runCatching Bitmap.createBitmap(bitmap, minX, minY, croppedWidth, croppedHeight)
+                .asImageBitmap()
+        }
+    }
+    bitmap.asImageBitmap()
+}.getOrNull() ?: source.asImageBitmap()
 
 private fun brandMonogram(brand: String): String = when (brand) {
     "Mercedes" -> "M"
@@ -168,11 +273,15 @@ fun CarLogoArtwork(
             !prefs.carLogoUri.isNullOrBlank() -> {
                 val bitmap = runCatching {
                     decodeBitmap(context, Uri.parse(prefs.carLogoUri!!))
-                }.getOrNull()
-                if (bitmap != null) LogoState.BitmapLogo(bitmap) else LogoState.Default
+                }.getOrNull()?.let { processCarLogo(it) }
+                val resolved = bitmap ?: defaultLogoBitmap(context)
+                if (resolved != null) LogoState.BitmapLogo(resolved) else LogoState.Default
             }
             !prefs.carLogoBrand.isNullOrBlank() -> LogoState.BrandLogo(prefs.carLogoBrand!!)
-            else -> LogoState.Default
+            else -> {
+                val bitmap = defaultLogoBitmap(context)
+                if (bitmap != null) LogoState.BitmapLogo(bitmap) else LogoState.Default
+            }
         }
     }
 
