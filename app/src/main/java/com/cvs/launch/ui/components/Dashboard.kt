@@ -14,7 +14,10 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Looper
 import android.provider.MediaStore
+import android.widget.Toast
 import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -35,6 +38,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
@@ -63,7 +67,6 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Language
@@ -75,12 +78,16 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilePresent
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SmartDisplay
+import androidx.compose.material.icons.filled.LocalMovies
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.EditLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -91,6 +98,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,6 +114,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -128,6 +137,9 @@ import com.cvs.launch.core.rememberBluetoothEnabled
 import com.cvs.launch.util.Format
 import com.cvs.launch.util.Permissions
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.runCatching
 import java.util.Calendar
 import java.util.Locale
@@ -275,32 +287,104 @@ fun HorizontalDashboard(
 ) {
     val strings = LocalStrings.current
     val context = LocalContext.current
+    val prefs = remember { AppPrefs.get(context) }
+    val scope = rememberCoroutineScope()
     val wifi = rememberWifiState()
     val bluetooth = rememberBluetoothEnabled()
     val now = rememberClock()
     val battery = rememberBatteryLevel()
-    val weather = rememberWeather(true)
     val gps = rememberGpsState(true)
 
-    // Media session for live media info
-    val mediaHelper = remember { MediaSessionHelper(context) }
-    var mediaMeta by remember { mutableStateOf<MediaMeta?>(null) }
-    var mediaPlaying by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            val current = mediaHelper.current()
-            mediaMeta = current
-            if (current != null && current.title.isNotBlank()) {
-                mediaPlaying = current.playing
-            }
-            delay(2000L)
-        }
+    // Centre media playback (phone files + USB/OTG, no external player)
+    val mediaController = remember { MediaPlaybackController(context, prefs) }
+    DisposableEffect(Unit) {
+        onDispose { mediaController.release() }
     }
 
     // Quick connect dialog
     var showQuickConnect by remember { mutableStateOf(false) }
     // Navigation app picker dialog
     var showNaviPicker by remember { mutableStateOf(false) }
+
+    // ---------------------------------------------------------- media pickers
+    fun loadUsbTree(treeUri: String, autoPlay: Boolean) {
+        scope.launch {
+            val scanned = withContext(Dispatchers.IO) {
+                runCatching { MediaLibrary.scanTree(context, Uri.parse(treeUri)) }.getOrNull()
+            }
+            if (scanned == null) {
+                prefs.usbTreeUri = null
+                Toast.makeText(context, strings.usbReselect, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            if (scanned.isEmpty()) {
+                Toast.makeText(context, strings.usbNoMedia, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            mediaController.setQueue(scanned, autoPlay = autoPlay)
+        }
+    }
+
+    val usbTreeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            prefs.usbTreeUri = uri.toString()
+            loadUsbTree(uri.toString(), autoPlay = true)
+        }
+    }
+
+    val phoneFilesLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val items = MediaLibrary.itemsFromUris(context, uris)
+            if (items.isEmpty()) {
+                Toast.makeText(context, strings.usbNoMedia, Toast.LENGTH_SHORT).show()
+            } else {
+                mediaController.setQueue(items, autoPlay = true)
+            }
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    val requestLocation = {
+        if (!Permissions.hasLocation(context)) {
+            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+    }
+
+    // Re-load the persisted USB folder once, without asking again.
+    LaunchedEffect(Unit) {
+        val saved = prefs.usbTreeUri
+        if (!saved.isNullOrBlank()) {
+            val scanned = withContext(Dispatchers.IO) {
+                runCatching { MediaLibrary.scanTree(context, Uri.parse(saved)) }.getOrNull()
+            }
+            if (!scanned.isNullOrEmpty()) {
+                mediaController.setQueue(scanned, autoPlay = false)
+            }
+        }
+    }
+
+    fun launchExternalApp(packageName: String, webUrl: String) {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent != null) {
+            mediaController.pausePlayback()
+            runCatching {
+                context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        } else {
+            mediaController.showWeb(webUrl, strings.webFallbackNote)
+        }
+    }
 
     Box(
         modifier = modifier
@@ -313,9 +397,10 @@ fun HorizontalDashboard(
             bluetooth = bluetooth,
             battery = battery,
             now = now,
-            weather = weather,
+            gps = gps,
             onQuickConnect = { showQuickConnect = true },
             onReturnToPhone = onReturnToPhone,
+            onRequestLocation = requestLocation,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -326,7 +411,7 @@ fun HorizontalDashboard(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 48.dp),
+                .padding(top = 48.dp, bottom = 76.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             // LEFT WING (3 buttons stacked vertically)
@@ -338,16 +423,14 @@ fun HorizontalDashboard(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 WingButton(text = strings.radio, onClick = onRadio, modifier = Modifier.fillMaxWidth().height(80.dp))
-                WingButton(text = strings.navi, onClick = { showNaviPicker = true }, modifier = Modifier.fillMaxWidth().height(80.dp))
+                WingButton(text = strings.wingNavi, onClick = { showNaviPicker = true }, modifier = Modifier.fillMaxWidth().height(80.dp))
                 WingButton(text = strings.music, onClick = onMusic, modifier = Modifier.fillMaxWidth().height(80.dp))
             }
 
-            // CENTER PANEL - Media Player (replaces Navigation Square)
+            // CENTER PANEL - Media player (audio + video, no ACTION_VIEW)
             CenterPanel(
-                strings = strings,
-                mediaTitle = mediaMeta?.title?.takeIf { it.isNotBlank() },
-                mediaArtist = mediaMeta?.artist?.takeIf { it.isNotBlank() },
-                mediaPlaying = mediaPlaying,
+                controller = mediaController,
+                onChangeUsbFolder = { usbTreeLauncher.launch(null) },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -364,21 +447,30 @@ fun HorizontalDashboard(
             ) {
                 WingButton(text = strings.phone, onClick = onPhone, modifier = Modifier.fillMaxWidth().height(80.dp))
                 WingButton(text = strings.internet, onClick = onInternet, modifier = Modifier.fillMaxWidth().height(80.dp))
-                WingButton(text = strings.apps, onClick = onApps, modifier = Modifier.fillMaxWidth().height(80.dp))
+                WingButton(text = strings.wingApps, onClick = onApps, modifier = Modifier.fillMaxWidth().height(80.dp))
             }
         }
 
         // 3. BOTTOM BAR
         BottomBar(
-            onSplitScreen = onSplitScreen,
+            onPhoneFiles = { phoneFilesLauncher.launch(arrayOf("audio/*", "video/*")) },
+            onUsb = {
+                val saved = prefs.usbTreeUri
+                if (saved.isNullOrBlank()) usbTreeLauncher.launch(null)
+                else loadUsbTree(saved, autoPlay = true)
+            },
+            onUsbLongPress = { usbTreeLauncher.launch(null) },
+            onYouTube = {
+                launchExternalApp("com.google.android.youtube", "https://m.youtube.com")
+            },
+            onNetflix = {
+                launchExternalApp("com.netflix.mediaclient", "https://www.netflix.com")
+            },
             onSettings = onSettings,
-            mediaTitle = mediaMeta?.title?.takeIf { it.isNotBlank() },
-            mediaArtist = mediaMeta?.artist?.takeIf { it.isNotBlank() },
-            mediaPlaying = mediaPlaying,
-            onMediaControl = { mediaHelper.playPause() },
+            onRequestLocation = requestLocation,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
+                .height(76.dp)
                 .align(Alignment.BottomCenter)
         )
 
@@ -408,9 +500,10 @@ fun TopStatusBarHorizontal(
     bluetooth: Boolean,
     battery: Int,
     now: Long,
-    weather: WeatherData?,
+    gps: GpsState,
     onQuickConnect: () -> Unit,
     onReturnToPhone: () -> Unit,
+    onRequestLocation: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
@@ -451,18 +544,29 @@ fun TopStatusBarHorizontal(
             Icon(Icons.Filled.Public, contentDescription = strings.internet, tint = Cvs.White, modifier = Modifier.size(22.dp))
         }
 
-        // CENTER: Weather + Speed camera
+        // CENTER: real GPS speed (no fake values, 0 km/h without a fix)
         Row(
+            modifier = Modifier
+                .glossySurface(corner = 10.dp)
+                .clickable(onClick = onRequestLocation)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Filled.CameraAlt, contentDescription = "Radar", tint = Cvs.White, modifier = Modifier.size(22.dp))
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(42.dp).drawWithContent { drawCircle(color = Cvs.Danger, radius = size.minDimension / 2); drawContent() }) {
-                Text(text = "60", color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Black)
-            }
-            Text(text = "450 m", color = Cvs.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Icon(weatherIcon(weather?.code), contentDescription = strings.weather, tint = Cvs.Amber, modifier = Modifier.size(24.dp))
-            Text(text = weather?.let { Format.temperature(it.tempC) } ?: "--°", color = Cvs.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Icon(
+                imageVector = Icons.Filled.Speed,
+                contentDescription = strings.speedUnit,
+                tint = if (gps.hasFix) Cvs.Mint else Cvs.TextDim,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = "${if (gps.hasFix) gps.speedKmh else 0} ${strings.speedUnit}",
+                color = Cvs.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.5.sp
+            )
         }
 
         // RIGHT: Notifications + LIVE DIGITAL CLOCK
@@ -552,7 +656,7 @@ fun WingButton(
                 // Icon based on text
                 when (text.uppercase()) {
                     "RADYO", "RADIO" -> Icon(Icons.Filled.Radio, null, tint = Cvs.Mint, modifier = Modifier.size(24.dp))
-                    "NAVİGASYON", "NAVIGATION", "NAVI" -> Icon(Icons.Filled.Navigation, null, tint = Cvs.Mint, modifier = Modifier.size(24.dp))
+                    "NAVİGASYON", "NAVIGATION", "NAVİ", "NAVI" -> Icon(Icons.Filled.Navigation, null, tint = Cvs.Mint, modifier = Modifier.size(24.dp))
                     "MÜZİK", "MUSIK", "MUSIC" -> Icon(Icons.Filled.MusicNote, null, tint = Cvs.Mint, modifier = Modifier.size(24.dp))
                     "TELEFON" -> Icon(Icons.Filled.Phone, null, tint = Cvs.Mint, modifier = Modifier.size(24.dp))
                     "İNTERNET", "INTERNET" -> Icon(Icons.Filled.Language, null, tint = Cvs.Mint, modifier = Modifier.size(24.dp))
@@ -564,45 +668,46 @@ fun WingButton(
                 text = text,
                 color = Cvs.White,
                 fontWeight = FontWeight.Black,
-                fontSize = 18.sp,
+                fontSize = 19.sp,
                 letterSpacing = 0.5.sp,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
     }
 }
 
-// 2. CENTER PANEL - Media Player (replaces Navigation Square)
+// 2. CENTER PANEL - Media player (audio + video, no ACTION_VIEW)
 @Composable
 fun CenterPanel(
-    strings: com.cvs.launch.i18n.Strings,
-    mediaTitle: String?,
-    mediaArtist: String?,
-    mediaPlaying: Boolean,
+    controller: MediaPlaybackController,
+    onChangeUsbFolder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Media Player Panel takes the full center space
     MediaPlayerPanel(
-        modifier = modifier
-            .fillMaxSize()
+        controller = controller,
+        onChangeUsbFolder = onChangeUsbFolder,
+        modifier = modifier.fillMaxSize()
     )
 }
 
-// 3. BOTTOM BAR
+// 3. BOTTOM BAR - Park · Files · YouTube · CVS LAUNCHER + logo · USB · Netflix · Settings
 @Composable
 fun BottomBar(
-    onSplitScreen: () -> Unit,
+    onPhoneFiles: () -> Unit,
+    onUsb: () -> Unit,
+    onUsbLongPress: () -> Unit,
+    onYouTube: () -> Unit,
+    onNetflix: () -> Unit,
     onSettings: () -> Unit,
-    mediaTitle: String?,
-    mediaArtist: String?,
-    mediaPlaying: Boolean,
-    onMediaControl: () -> Unit,
+    onRequestLocation: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
+    var showLogoPicker by remember { mutableStateOf(false) }
 
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .background(
                 Brush.linearGradient(
@@ -612,55 +717,254 @@ fun BottomBar(
                 )
             )
             .border(2.dp, Cvs.BorderBrush, RoundedCornerShape(0.dp))
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 10.dp)
     ) {
-        // LEFT: Split Screen
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .glossySurface(corner = 12.dp)
-                .clickable(onClick = onSplitScreen)
-                .padding(8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.CallSplit, contentDescription = strings.split, tint = Cvs.White, modifier = Modifier.size(28.dp))
-        }
-
-        // CENTER: Only "CVS LAUNCHER" + Active Car Logo Badge
+        val tight = maxWidth < 660.dp
         Row(
+            modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.weight(1f)
+            horizontalArrangement = Arrangement.spacedBy(if (tight) 4.dp else 6.dp)
         ) {
-            // CVS LAUNCHER text (centered)
-            Text(
-                text = "CVS LAUNCHER",
-                color = Cvs.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+            ParkButton(onRequestLocation = onRequestLocation, tight = tight)
+            BottomBarAction(
+                icon = Icons.Filled.FilePresent,
+                label = strings.filesShort,
+                onClick = onPhoneFiles,
+                tight = tight
             )
-            // Car Logo Selector Badge (tappable, opens CarLogoSelector)
-            CarLogoBadge()
-        }
+            BottomBarAction(
+                icon = Icons.Filled.SmartDisplay,
+                label = strings.youtube,
+                onClick = onYouTube,
+                tight = tight
+            )
 
-        // RIGHT: Settings
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .glossySurface(corner = 12.dp)
-                .clickable(onClick = onSettings)
-                .padding(8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.Settings, contentDescription = strings.settings, tint = Cvs.White, modifier = Modifier.size(28.dp))
+            // Center: exactly ONE "CVS LAUNCHER" label + active logo badge
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Row(
+                    modifier = Modifier
+                        .clickable { showLogoPicker = true }
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp)
+                ) {
+                    Text(
+                        text = "CVS LAUNCHER",
+                        color = Cvs.White,
+                        fontSize = if (tight) 11.sp else 14.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = if (tight) 0.4.sp else 1.0.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                    CarLogoBadge(onClick = { showLogoPicker = true })
+                }
+            }
+
+            BottomBarAction(
+                icon = Icons.Filled.Usb,
+                label = strings.usbShort,
+                onClick = onUsb,
+                tight = tight,
+                onLongClick = onUsbLongPress
+            )
+            BottomBarAction(
+                icon = Icons.Filled.LocalMovies,
+                label = strings.netflix,
+                onClick = onNetflix,
+                tight = tight
+            )
+            Box(
+                modifier = Modifier
+                    .size(if (tight) 38.dp else 42.dp)
+                    .glossySurface(corner = 10.dp)
+                    .clickable(onClick = onSettings),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Settings,
+                    contentDescription = strings.settings,
+                    tint = Cvs.White,
+                    modifier = Modifier.size(if (tight) 19.dp else 22.dp)
+                )
+            }
         }
     }
+
+    if (showLogoPicker) {
+        CarLogoSelectorDialog(onDismiss = { showLogoPicker = false })
+    }
+}
+
+@Composable
+private fun BottomBarAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    tight: Boolean,
+    onLongClick: (() -> Unit)? = null
+) {
+    Column(
+        modifier = Modifier
+            .height(if (tight) 54.dp else 58.dp)
+            .widthIn(min = if (tight) 42.dp else 48.dp)
+            .glossySurface(corner = 12.dp)
+            .pointerInput(onClick, onLongClick) {
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onLongPress = { onLongClick?.invoke() }
+                )
+            }
+            .padding(horizontal = 5.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = Cvs.Mint,
+            modifier = Modifier.size(if (tight) 18.dp else 20.dp)
+        )
+        Text(
+            text = label,
+            color = Cvs.White,
+            fontSize = if (tight) 7.5.sp else 8.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip
+        )
+    }
+}
+
+@Composable
+private fun ParkButton(
+    onRequestLocation: () -> Unit,
+    tight: Boolean
+) {
+    val context = LocalContext.current
+    val strings = LocalStrings.current
+    val prefs = remember { AppPrefs.get(context) }
+    var showMenu by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+
+    fun saveSpot() {
+        if (!Permissions.hasLocation(context)) {
+            onRequestLocation()
+            Toast.makeText(context, strings.parkNoPermission, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val location = lastKnownLocation(context)
+        if (location == null) {
+            Toast.makeText(context, strings.parkNoGps, Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs.parkLat = String.format(Locale.US, "%.6f", location.latitude)
+        prefs.parkLng = String.format(Locale.US, "%.6f", location.longitude)
+        prefs.parkTime = System.currentTimeMillis()
+        revision++
+        Toast.makeText(context, strings.parkSaved, Toast.LENGTH_SHORT).show()
+    }
+
+    val hasSpot = remember(revision) { prefs.hasParkSpot }
+
+    BottomBarAction(
+        icon = Icons.Filled.EditLocation,
+        label = if (hasSpot) strings.parkFindShort else strings.parkSave,
+        onClick = {
+            if (!Permissions.hasLocation(context)) {
+                onRequestLocation()
+                Toast.makeText(context, strings.parkNoPermission, Toast.LENGTH_SHORT).show()
+            } else if (prefs.hasParkSpot) {
+                showMenu = true
+            } else {
+                saveSpot()
+            }
+        },
+        tight = tight
+    )
+
+    if (showMenu) {
+        AlertDialog(
+            onDismissRequest = { showMenu = false },
+            title = { Text(text = strings.parkTitle, color = Cvs.Mint, fontWeight = FontWeight.Black) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "${prefs.parkLat}, ${prefs.parkLng}",
+                        color = Cvs.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = strings.parkSavedAt + Format.date(prefs.parkTime, strings.lang.code),
+                        color = Cvs.TextDim,
+                        fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showMenu = false
+                    if (!openParkNavigation(context, prefs)) {
+                        Toast.makeText(context, strings.noNavigationApp, Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text(text = strings.parkGo, color = Cvs.Mint, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        saveSpot()
+                        if (prefs.hasParkSpot) showMenu = false
+                    }) {
+                        Text(text = strings.parkUpdate, color = Cvs.TextDim, fontSize = 12.sp)
+                    }
+                    TextButton(onClick = {
+                        prefs.clearParkSpot()
+                        revision++
+                        showMenu = false
+                        Toast.makeText(context, strings.parkCleared, Toast.LENGTH_SHORT).show()
+                    }) {
+                        Text(text = strings.parkDelete, color = Cvs.Danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        )
+    }
+}
+
+private fun lastKnownLocation(context: Context): Location? {
+    if (!Permissions.hasLocation(context)) return null
+    val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    val providers = listOf(
+        LocationManager.GPS_PROVIDER,
+        LocationManager.NETWORK_PROVIDER,
+        LocationManager.PASSIVE_PROVIDER
+    )
+    return providers.mapNotNull { provider ->
+        runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+    }.maxByOrNull { it.time }
+}
+
+private fun openParkNavigation(context: Context, prefs: AppPrefs): Boolean {
+    val lat = prefs.parkLat ?: return false
+    val lng = prefs.parkLng ?: return false
+    val navigation = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("google.navigation:q=$lat,$lng&mode=w")
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (context.packageManager.resolveActivity(navigation, 0) != null) {
+        val started = runCatching { context.startActivity(navigation) }.isSuccess
+        if (started) return true
+    }
+    val geo = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("geo:$lat,$lng?q=$lat,$lng")
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return runCatching { context.startActivity(geo) }.isSuccess
 }
 
 // Keep existing TopStatusBar for non-horizontal layouts (Settings, etc.)

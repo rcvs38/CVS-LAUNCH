@@ -62,6 +62,39 @@ class AppPrefs private constructor(context: Context) {
         get() = sp.getString(KEY_CAR_LOGO_FOLDER_URI, null)
         set(value) = sp.edit().putString(KEY_CAR_LOGO_FOLDER_URI, value).apply()
 
+    var carLogoBrand: String?
+        get() = sp.getString(KEY_CAR_LOGO_BRAND, null)
+        set(value) = sp.edit().putString(KEY_CAR_LOGO_BRAND, value).apply()
+
+    // USB / OTG media folder (persisted tree permission is taken separately)
+    var usbTreeUri: String?
+        get() = sp.getString(KEY_USB_TREE_URI, null)
+        set(value) = sp.edit().putString(KEY_USB_TREE_URI, value).apply()
+
+    // Park / find-my-car
+    var parkLat: String?
+        get() = sp.getString(KEY_PARK_LAT, null)
+        set(value) = sp.edit().putString(KEY_PARK_LAT, value).apply()
+
+    var parkLng: String?
+        get() = sp.getString(KEY_PARK_LNG, null)
+        set(value) = sp.edit().putString(KEY_PARK_LNG, value).apply()
+
+    var parkTime: Long
+        get() = sp.getLong(KEY_PARK_TIME, 0L)
+        set(value) = sp.edit().putLong(KEY_PARK_TIME, value).apply()
+
+    val hasParkSpot: Boolean
+        get() = !parkLat.isNullOrBlank() && !parkLng.isNullOrBlank()
+
+    fun clearParkSpot() {
+        sp.edit()
+            .remove(KEY_PARK_LAT)
+            .remove(KEY_PARK_LNG)
+            .remove(KEY_PARK_TIME)
+            .apply()
+    }
+
     fun getFavorites(category: String): List<String> {
         val key = when (category) {
             "radio" -> KEY_FAV_RADIO
@@ -133,6 +166,11 @@ class AppPrefs private constructor(context: Context) {
         private const val KEY_FAV_APPS = "fav_apps"
         private const val KEY_CAR_LOGO_URI = "car_logo_uri"
         private const val KEY_CAR_LOGO_FOLDER_URI = "car_logo_folder_uri"
+        private const val KEY_CAR_LOGO_BRAND = "car_logo_brand"
+        private const val KEY_USB_TREE_URI = "usb_tree_uri"
+        private const val KEY_PARK_LAT = "park_lat"
+        private const val KEY_PARK_LNG = "park_lng"
+        private const val KEY_PARK_TIME = "park_time"
 
         @Volatile
         private var instance: AppPrefs? = null

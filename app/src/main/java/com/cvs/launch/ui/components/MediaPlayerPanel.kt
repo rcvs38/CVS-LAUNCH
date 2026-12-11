@@ -1,15 +1,13 @@
 package com.cvs.launch.ui.components
 
+import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
-import android.media.MediaPlayer
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
-import android.util.Log
-import android.widget.VideoView
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.view.Gravity
+import android.view.ViewGroup
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,555 +15,490 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FilePresent
-import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Usb
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.cvs.launch.data.AppPrefs
 import com.cvs.launch.i18n.LocalStrings
 import com.cvs.launch.ui.theme.Cvs
 import com.cvs.launch.ui.theme.glossySurface
 import com.cvs.launch.util.Format
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-
-/** Media item data class for the player */
-data class MediaItem(
-    val uri: Uri,
-    val title: String,
-    val isVideo: Boolean
-)
 
 /**
- * Media Player Panel - Center square component for Music + Video playback
- * Uses standard Android MediaPlayer + VideoView (no extra libraries)
- * Sources: Phone Files (ACTION_OPEN_DOCUMENT) + USB/OTG (ACTION_OPEN_DOCUMENT_TREE)
+ * Centre square: plays audio and video chosen from the phone or a USB stick.
+ * Nothing is forwarded to an external player (no ACTION_VIEW).
  */
 @Composable
 fun MediaPlayerPanel(
-    modifier: Modifier = Modifier,
-    onToggleFullscreen: () -> Unit = {}
+    controller: MediaPlaybackController,
+    onChangeUsbFolder: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val strings = LocalStrings.current
-    val prefs = remember { AppPrefs.get(context) }
 
-    // State for media playback
-    var mediaItems by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    var currentIndex by remember { mutableStateOf(0) }
-    var isPlaying by remember { mutableStateOf(false) }
-    var currentPosition by remember { mutableStateOf(0) }
-    var duration by remember { mutableStateOf(0) }
-    var showSourcePicker by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isVideo by remember { mutableStateOf(false) }
-    var videoView by remember { mutableStateOf<VideoView?>(null) }
-    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-
-    // Playback control functions (defined early for launcher access)
-    var playCurrent: (() -> Unit)? = null
-    var playNext: (() -> Unit)? = null
-    var playPrevious: (() -> Unit)? = null
-
-    playNext = {
-        if (mediaItems.isNotEmpty()) {
-            currentIndex = (currentIndex + 1) % mediaItems.size
-            playCurrent?.invoke()
-        }
-    }
-
-    playPrevious = {
-        if (mediaItems.isNotEmpty()) {
-            currentIndex = (currentIndex - 1 + mediaItems.size) % mediaItems.size
-            playCurrent?.invoke()
-        }
-    }
-
-    playCurrent = {
-        if (mediaItems.isNotEmpty()) {
-            val item = mediaItems[currentIndex]
-            isVideo = item.isVideo
-            errorMessage = null
-            
-            // Release previous players
-            mediaPlayer?.apply {
-                stop()
-                release()
-            }
-            mediaPlayer = null
-            videoView?.apply {
-                stopPlayback()
-            }
-            
-            if (item.isVideo) {
-                // Video will be played via AndroidView
-                isPlaying = true
-            } else {
-                // Audio via MediaPlayer
-                val player = MediaPlayer().apply {
-                    setAudioStreamType(android.media.AudioManager.STREAM_MUSIC)
-                    try {
-                        setDataSource(context, item.uri)
-                        prepareAsync()
-                        setOnPreparedListener { mp ->
-                            mp.start()
-                            isPlaying = true
-                            duration = mp.duration
-                        }
-                        setOnCompletionListener {
-                            playNext?.invoke()
-                        }
-                        setOnErrorListener { _, _, _ ->
-                            errorMessage = strings.error
-                            isPlaying = false
-                            true
-                        }
-                    } catch (e: Exception) {
-                        errorMessage = "${strings.error}: ${e.message}"
-                        isPlaying = false
-                    }
-                }
-                mediaPlayer = player
-            }
-        }
-    }
-
-    fun playPause() {
-        if (isVideo) {
-            videoView?.let { vv ->
-                if (isPlaying) vv.pause() else vv.start()
-                isPlaying = !isPlaying
-            }
-        } else {
-            mediaPlayer?.let { mp ->
-                if (isPlaying) mp.pause() else mp.start()
-                isPlaying = !isPlaying
-            }
-        }
-    }
-
-    fun seekTo(pos: Int) {
-        if (isVideo) {
-            videoView?.seekTo(pos)
-        } else {
-            mediaPlayer?.seekTo(pos)
-        }
-    }
-
-    // Load media from URIs (phone files)
-    fun loadMediaFromUris(uris: List<Uri>) {
-        val items = mutableListOf<MediaItem>()
-        for (uri in uris) {
-            val mime = context.contentResolver.getType(uri) ?: ""
-            val isVid = mime.startsWith("video/")
-            val title = getFileName(uri) ?: "Media ${items.size + 1}"
-            items.add(MediaItem(uri, title, isVid))
-        }
-        mediaItems = items
-        if (items.isNotEmpty()) {
-            currentIndex = 0
-            playCurrent?.invoke()
-        }
-    }
-
-    // Load media from folder (USB/OTG)
-    fun loadMediaFromFolder(folderUri: Uri) {
-        val items = mutableListOf<MediaItem>()
-        try {
-            val documents = context.contentResolver.query(
-                folderUri,
-                null,
-                null,
-                null,
-                null
-            )
-            documents?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val nameIdx = cursor.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                    val mimeIdx = cursor.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE)
-                    val idIdx = cursor.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                    
-                    val name = cursor.getString(nameIdx) ?: ""
-                    val mime = cursor.getString(mimeIdx) ?: ""
-                    val id = cursor.getString(idIdx) ?: ""
-                    
-                    if (mime.startsWith("audio/") || mime.startsWith("video/")) {
-                        val childUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(folderUri, id)
-                        val isVid = mime.startsWith("video/")
-                        items.add(MediaItem(childUri, name, isVid))
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("MediaPlayerPanel", "Error loading folder: ${e.message}")
-        }
-        mediaItems = items
-        if (items.isNotEmpty()) {
-            currentIndex = 0
-            playCurrent?.invoke()
-        }
-    }
-
-    // Launchers for file picking (defined after functions so they can call them)
-    val pickMultipleMediaLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            loadMediaFromUris(uris.toList())
-        }
-    }
-
-    val pickFolderLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            // Persist permission
-            val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-            context.contentResolver.takePersistableUriPermission(uri, takeFlags)
-            prefs.carLogoFolderUri = uri.toString()
-            loadMediaFromFolder(uri)
-        }
-    }
-
-    // Update position for progress bar
     LaunchedEffect(Unit) {
         while (true) {
-            if (isPlaying) {
-                if (isVideo) {
-                    videoView?.let { vv ->
-                        currentPosition = vv.currentPosition
-                        if (duration == 0) duration = vv.duration
-                    }
-                } else {
-                    mediaPlayer?.let { mp ->
-                        currentPosition = mp.currentPosition
-                        if (duration == 0) duration = mp.duration
-                    }
-                }
-            }
-            delay(200)
+            controller.refreshPosition()
+            delay(250L)
         }
     }
 
-    // Cleanup on dispose
-    DisposableEffect(Unit) {
-        onDispose {
-            mediaPlayer?.apply {
-                stop()
-                release()
-            }
-            videoView?.stopPlayback()
-        }
+    val webUrl = controller.webUrl
+    if (webUrl != null) {
+        WebContent(
+            url = webUrl,
+            note = controller.webNote ?: strings.webFallbackNote,
+            onClose = { controller.closeWeb() },
+            modifier = modifier
+        )
+        return
     }
 
-    // VideoView via AndroidView
-    val videoViewFactory = remember { VideoView(context) }
-    DisposableEffect(mediaItems, currentIndex) {
-        if (isVideo && mediaItems.isNotEmpty()) {
-            videoViewFactory.setVideoURI(mediaItems[currentIndex].uri)
-            videoViewFactory.setOnPreparedListener { mp ->
-                mp.start()
-                isPlaying = true
-                duration = mp.duration
-            }
-            videoViewFactory.setOnCompletionListener { playNext?.invoke() }
-            videoViewFactory.setOnErrorListener { _, _, _ ->
-                errorMessage = strings.error
-                isPlaying = false
-                true
-            }
-            videoView = videoViewFactory
-        }
-        onDispose {
-            videoViewFactory.setOnPreparedListener(null)
-            videoViewFactory.setOnCompletionListener(null)
-            videoViewFactory.setOnErrorListener(null)
-        }
-    }
-
-    // UI
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Cvs.Black)
     ) {
-        // Video surface or album art background
-        if (isVideo && mediaItems.isNotEmpty()) {
-            AndroidView(
-                factory = { videoViewFactory },
-                modifier = Modifier.fillMaxSize()
-            )
+        // 1. Background: active car logo (audio / idle) or the video surface.
+        if (controller.isVideo) {
+            VideoSurface(controller, Modifier.fillMaxSize())
         } else {
-            // Show logo or album art when not playing video
-            CenterLogoDisplay(modifier = Modifier.fillMaxSize())
+            CarLogoArtwork(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(26.dp),
+                contentScale = ContentScale.Fit,
+                alpha = 0.32f
+            )
         }
 
-        // Bottom controls bar
+        // 2. Track title + source tag (hidden while the playlist is open).
+        val current = controller.current
+        if (current != null && !controller.showPlaylist) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopStart)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
+                        )
+                    )
+                    .padding(start = 14.dp, end = 52.dp, top = 8.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (current.isVideo) Icons.Filled.Videocam else Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = Cvs.Mint,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = current.title,
+                    color = Cvs.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                SourceTag(current.source)
+            }
+        } else if (controller.items.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(bottom = 72.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = strings.noMediaSelected,
+                    color = Cvs.MintDim,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = strings.centerMediaHint,
+                    color = Cvs.TextDim.copy(alpha = 0.8f),
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+
+        // 3. Playlist overlay.
+        if (controller.showPlaylist) {
+            PlaylistOverlay(
+                controller = controller,
+                onChangeUsbFolder = onChangeUsbFolder,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .padding(bottom = 122.dp)
+            )
+        }
+
+        // 4. Playlist toggle (small button, top-right).
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(Cvs.GlossyBlack.copy(alpha = 0.85f))
+                .clickable { controller.showPlaylist = !controller.showPlaylist },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (controller.showPlaylist) Icons.Filled.Close else Icons.Filled.QueueMusic,
+                contentDescription = strings.playlist,
+                tint = Cvs.Mint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        // 5. Bottom controls: progress + transport.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp, start = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Media title
-            if (mediaItems.isNotEmpty()) {
-                Text(
-                    text = mediaItems[currentIndex].title,
-                    color = Cvs.White,
-                    fontSize = 14.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                    )
                 )
-            }
+                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (controller.items.isNotEmpty()) {
+                val duration = controller.durationMs
+                val fraction = if (duration > 0) {
+                    (controller.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+                } else 0f
 
-            // Progress bar
-            if (duration > 0) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp)
+                        .pointerInput(duration) {
+                            detectTapGestures { offset ->
+                                if (duration > 0 && size.width > 0) {
+                                    controller.seekTo((duration * (offset.x / size.width)).toInt())
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.CenterStart
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
                             .background(Cvs.EmeraldDark)
-                            .clip(RoundedCornerShape(2.dp))
-                    ) {
+                    )
+                    if (fraction > 0f) {
                         Box(
                             modifier = Modifier
-                                .width((currentPosition.toFloat() / duration * 100).coerceIn(0f, 100f).dp)
-                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
                                 .background(Cvs.Mint)
-                                .clip(RoundedCornerShape(2.dp))
-                                .pointerInput(Unit) {
-                                    detectTapGestures { offset ->
-                                        val width = this.size.width
-                                        val ratio = (offset.x / width).coerceIn(0f, 1f)
-                                        seekTo((duration * ratio).toInt())
-                                    }
-                                }
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(Format.mediaDuration(currentPosition.toLong()), color = Cvs.TextDim, fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                        Text(Format.mediaDuration(duration.toLong()), color = Cvs.TextDim, fontSize = 10.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = Format.mediaDuration(controller.positionMs.toLong()),
+                        color = Cvs.TextDim,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = Format.mediaDuration(duration.toLong()),
+                        color = Cvs.TextDim,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
                 }
             }
 
-            // Control buttons: Previous, Play/Pause, Next
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Spacer(Modifier.weight(1f))
-                
-                // Previous
-                IconButton(
-                    onClick = { playPrevious?.invoke() },
+                MediaCircleButton(
                     icon = Icons.Filled.SkipPrevious,
-                    size = 48.dp,
-                    tint = Cvs.White
+                    contentDescription = strings.previous,
+                    size = 38.dp,
+                    tint = Cvs.White,
+                    onClick = { controller.previous() }
                 )
-                
-                // Play/Pause
-                IconButton(
-                    onClick = { playPause() },
-                    icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    size = 56.dp,
+                Spacer(Modifier.width(14.dp))
+                MediaCircleButton(
+                    icon = if (controller.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = strings.playPause,
+                    size = 46.dp,
                     tint = Cvs.Black,
-                    background = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Cvs.Mint, Color(0xFF48DDB0)))
+                    background = Brush.verticalGradient(listOf(Cvs.Mint, Color(0xFF48DDB0))),
+                    onClick = { controller.toggle() }
                 )
-                
-                // Next
-                IconButton(
-                    onClick = { playNext?.invoke() },
+                Spacer(Modifier.width(14.dp))
+                MediaCircleButton(
                     icon = Icons.Filled.SkipNext,
-                    size = 48.dp,
-                    tint = Cvs.White
-                )
-                
-                Spacer(Modifier.weight(1f))
-            }
-
-            // Source picker row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ActionButton(
-                    text = strings.phoneFiles,
-                    icon = Icons.Filled.FilePresent,
-                    onClick = {
-                        pickMultipleMediaLauncher.launch(arrayOf("audio/*", "video/*"))
-                    }
-                )
-                ActionButton(
-                    text = strings.usbOtg,
-                    icon = Icons.Filled.Usb,
-                    onClick = {
-                        pickFolderLauncher.launch(null)
-                    }
+                    contentDescription = strings.next,
+                    size = 38.dp,
+                    tint = Cvs.White,
+                    onClick = { controller.next() }
                 )
             }
 
-            // Error message
-            errorMessage?.let {
-                Text(text = it, color = Cvs.Danger, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            controller.errorKind?.let { kind ->
+                Text(
+                    text = if (kind == "usb") strings.usbReselect else strings.mediaReadError,
+                    color = Cvs.Danger,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
 }
 
 @Composable
-private fun CenterLogoDisplay(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val prefs = remember { AppPrefs.get(context) }
-    
-    val logoBitmap = remember(prefs.carLogoUri) {
-        prefs.carLogoUri?.let { uriString ->
-            if (uriString != "none") {
-                try {
-                    val uri = Uri.parse(uriString)
-                    val inputStream = context.contentResolver.openInputStream(uri)
-                    inputStream?.use { it ->
-                        android.graphics.BitmapFactory.decodeStream(it)
-                    }
-                } catch (e: Exception) {
-                    null
-                }
-            } else null
-        }
-    }
-    
-    Box(
+private fun SourceTag(source: MediaSource) {
+    val strings = LocalStrings.current
+    Text(
+        text = if (source == MediaSource.USB) strings.sourceUsb else strings.sourcePhone,
+        color = Cvs.Black,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Black,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Cvs.Mint)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    )
+}
+
+@Composable
+private fun PlaylistOverlay(
+    controller: MediaPlaybackController,
+    onChangeUsbFolder: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalStrings.current
+    Column(
         modifier = modifier
-            .fillMaxSize()
-            .background(Cvs.Black),
-        contentAlignment = Alignment.Center
+            .clip(RoundedCornerShape(12.dp))
+            .background(Cvs.EmeraldDark.copy(alpha = 0.94f))
     ) {
-        if (logoBitmap != null) {
-            androidx.compose.foundation.Image(
-                bitmap = logoBitmap.asImageBitmap(),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(200.dp)
-                    .graphicsLayer { alpha = 0.30f }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = strings.playlist,
+                color = Cvs.Mint,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.6.sp,
+                modifier = Modifier.weight(1f)
             )
+            if (controller.sourceLabel == MediaSource.USB) {
+                TextButton(onClick = onChangeUsbFolder) {
+                    Text(text = strings.usbFolderChange, color = Cvs.Mint, fontSize = 10.sp, maxLines = 1)
+                }
+            }
+        }
+        if (controller.items.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(text = strings.mediaQueueEmpty, color = Cvs.TextDim, fontSize = 11.sp)
+            }
         } else {
-            // Fallback to vector drawable
-            androidx.compose.foundation.Image(
-                painter = painterResource(id = com.cvs.launch.R.drawable.car_logo_default),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(200.dp)
-                    .graphicsLayer { alpha = 0.30f }
-            )
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(controller.items) { index, item ->
+                    val selected = index == controller.currentIndex
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (selected) Cvs.Mint.copy(alpha = 0.16f) else Color.Transparent)
+                            .clickable { controller.playAt(index) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (item.isVideo) Icons.Filled.Videocam else Icons.Filled.MusicNote,
+                            contentDescription = null,
+                            tint = if (selected) Cvs.Mint else Cvs.TextDim,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = item.title,
+                            color = if (selected) Cvs.White else Cvs.TextDim,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selected) {
+                            Text(
+                                text = Format.mediaDuration(controller.durationMs.toLong()),
+                                color = Cvs.Mint,
+                                fontSize = 9.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun IconButton(
-    onClick: () -> Unit,
+private fun MediaCircleButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    size: androidx.compose.ui.unit.Dp,
-    tint: androidx.compose.ui.graphics.Color,
-    background: androidx.compose.ui.graphics.Brush? = null
+    contentDescription: String,
+    size: Dp,
+    tint: Color,
+    background: Brush = Cvs.ButtonBrush,
+    onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(background ?: Cvs.ButtonBrush)
-            .clickable(onClick = onClick)
-            .padding(12.dp),
+            .background(background)
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.5f))
+        Icon(icon, contentDescription, tint = tint, modifier = Modifier.size(size * 0.55f))
     }
 }
 
+/**
+ * VideoView embedded with WRAP_CONTENT/wrap_content so its own onMeasure
+ * keeps the aspect ratio: the picture is letterboxed, never cropped.
+ */
 @Composable
-private fun RowScope.ActionButton(
-    text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit
+private fun VideoSurface(controller: MediaPlaybackController, modifier: Modifier = Modifier) {
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            FrameLayout(ctx).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                val video = controller.videoView
+                (video.parent as? ViewGroup)?.removeView(video)
+                addView(
+                    video,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.CENTER
+                    )
+                )
+            }
+        }
+    )
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun WebContent(
+    url: String,
+    note: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier
-            .weight(1f)
-            .glossySurface(corner = 12.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(icon, null, tint = Cvs.Mint, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = text,
-            color = Cvs.White,
-            fontSize = 12.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
-        )
+    val strings = LocalStrings.current
+    val context = LocalContext.current
+    val webView = remember(url) {
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            webViewClient = WebViewClient()
+            loadUrl(url)
+        }
+    }
+    DisposableEffect(webView) {
+        onDispose {
+            runCatching { webView.stopLoading() }
+            runCatching { webView.destroy() }
+        }
+    }
+    Box(modifier = modifier.fillMaxSize().background(Cvs.Black)) {
+        AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.86f))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = note,
+                color = Cvs.TextDim,
+                fontSize = 9.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
+                Text(text = strings.close, color = Cvs.Mint, fontSize = 11.sp)
+            }
+        }
     }
 }
 
-private fun getFileName(uri: Uri): String? {
-    return try {
-        uri.lastPathSegment?.let { name ->
-            if (name.contains(".")) name.substringBeforeLast(".") else name
-        }
-    } catch (e: Exception) {
-        null
-    }
-}
+private fun fileName(uri: Uri): String? =
+    uri.lastPathSegment?.let { name -> if (name.contains(".")) name.substringBeforeLast(".") else name }

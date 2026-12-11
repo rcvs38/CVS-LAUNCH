@@ -31,7 +31,9 @@ class Strings(val lang: Lang) {
     val settings = pick("AYARLAR", "EINSTELLUNGEN")
 
     // Dashboard
-    val speedUnit = pick("km/s", "km/h")
+    val speedUnit = pick("km/h", "km/h")
+    val wingNavi = pick("NAVİ", "NAVI")
+    val wingApps = pick("APPS", "APPS")
     val gpsSearching = pick("GPS ARANIYOR", "GPS SUCHT")
     val gpsReady = pick("GPS HAZIR", "GPS BEREIT")
     val heading = pick("YÖN", "RICHTUNG")
@@ -287,14 +289,20 @@ class Strings(val lang: Lang) {
     val fileManager = pick("Dosya Yöneticisi", "Dateimanager")
 
     // Parking
-    val parkSave = pick("Parken", "Parken")
+    val parkSave = pick("Park", "Parken")
     val parkFind = pick("Aracımı Bul", "Auto finden")
+    val parkFindShort = pick("Aracım", "Auto")
+    val parkTitle = pick("Park / Aracımı Bul", "Parken / Auto finden")
     val parkSaved = pick("Park yeri kaydedildi", "Parkposition gespeichert")
     val parkCleared = pick("Park yeri silindi", "Parkposition gelöscht")
-    val parkNoGps = pick("GPS konumu alınamadı", "GPS-Position nicht verfügbar")
-    val parkWalkNav = pick("Araca Git (Yürüme Rotası)", "Zum Auto laufen (Fußweg)")
-    val parkUpdate = pick("Yeni Konum Kaydet / Sil", "Neue Position speichern / Löschen")
+    val parkNoGps = pick("GPS konumu alınamadı, kayıt yapılmadı", "GPS-Position nicht verfügbar, nichts gespeichert")
+    val parkNoPermission = pick("Konum izni gerekli", "Standortberechtigung erforderlich")
+    val parkGo = pick("Araca Git", "Zum Auto")
+    val parkUpdate = pick("Konumu Güncelle", "Position aktualisieren")
+    val parkDelete = pick("Sil", "Löschen")
     val parkSavedAt = pick("Park edildi: ", "Geparkt: ")
+    val noNavigationApp = pick("Navigasyon uygulaması bulunamadı", "Keine Navigations-App gefunden")
+    val locationNotReady = pick("GPS sinyali bekleniyor…", "GPS-Signal wird gesucht…")
 
     // Navigation App Picker
     val naviAppPickerTitle = pick("Navigasyon Uygulaması Seç", "Navigations-App wählen")
@@ -324,9 +332,31 @@ class Strings(val lang: Lang) {
     val selectMediaSource = pick("Medya Kaynağı Seç", "Medienquelle wählen")
     val phoneFiles = pick("Telefon Dosyaları", "Telefon‑Dateien")
     val usbOtg = pick("USB / OTG", "USB / OTG")
+    val filesShort = pick("Dosyalar", "Dateien")
+    val usbShort = pick("USB", "USB")
+    val sourcePhone = pick("Telefon", "Telefon")
+    val sourceUsb = pick("USB", "USB")
+    val playlist = pick("Parça Listesi", "Titelliste")
+    val centerMediaHint = pick(
+        "Alt bardan Telefon Dosyaları veya USB / OTG seçin",
+        "Unten Telefon-Dateien oder USB / OTG wählen"
+    )
+    val mediaQueueEmpty = pick("Parça listesi boş", "Titelliste leer")
+    val usbReselect = pick("USB yeniden seç", "USB erneut wählen")
+    val usbFolderChange = pick("Klasör Değiştir", "Ordner ändern")
+    val usbScanning = pick("USB taranıyor…", "USB wird gescannt…")
+    val usbNoMedia = pick("USB bellekte ses/video bulunamadı", "Keine Audio/Video-Dateien auf dem USB-Stick")
+    val mediaReadError = pick("Dosya okunamadı, yeniden seçin", "Datei nicht lesbar, bitte neu wählen")
     val noMediaSelected = pick("Medya seçilmedi", "Keine Medien ausgewählt")
     val playingVideo = pick("Video oynatılıyor…", "Video wird wiedergegeben…")
     val playingAudio = pick("Ses oynatılıyor…", "Audio wird wiedergegeben…")
+    val youtube = pick("YouTube", "YouTube")
+    val netflix = pick("Netflix", "Netflix")
+    val webFallbackNote = pick(
+        "Uygulama yüklü değil; web görünümü açıldı. DRM/oturum nedeniyle oynatma kısıtlı olabilir.",
+        "App nicht installiert; Web-Ansicht geöffnet. Wiedergabe kann wegen DRM/Sitzung eingeschränkt sein."
+    )
+    val openInBrowser = pick("Web'de Aç", "Im Web öffnen")
     // previous, next, playPause already defined above in Media section
     val play = pick("Oynat", "Abspielen")
     val pause = pick("Duraklat", "Pause")
