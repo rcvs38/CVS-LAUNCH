@@ -1,9 +1,12 @@
 package com.cvs.launch.ui
 
-import android.widget.Toast
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Language
@@ -24,9 +27,11 @@ import androidx.compose.ui.unit.dp
 import com.cvs.launch.core.MediaMeta
 import com.cvs.launch.core.MediaSessionHelper
 import com.cvs.launch.core.MenuTarget
+import com.cvs.launch.data.AppPrefs
 import com.cvs.launch.i18n.LocalStrings
 import com.cvs.launch.ui.components.DashboardButton
-import com.cvs.launch.ui.components.NewDashboard
+import com.cvs.launch.ui.components.HorizontalDashboard
+import com.cvs.launch.ui.theme.Cvs
 import kotlinx.coroutines.delay
 
 @Composable
@@ -41,6 +46,7 @@ fun LauncherScreen(
     val mediaHelper = remember { MediaSessionHelper(context) }
     var meta by remember { mutableStateOf<MediaMeta?>(null) }
     var playing by remember { mutableStateOf(false) }
+    val prefs = remember { AppPrefs.get(context) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -53,7 +59,8 @@ fun LauncherScreen(
         }
     }
 
-    NewDashboard(
+    // Use the new Horizontal Dashboard layout
+    HorizontalDashboard(
         onRadio = { onMenu(MenuTarget.RADIO) },
         onNavigation = { onMenu(MenuTarget.NAVI) },
         onMusic = { onMenu(MenuTarget.MUSIC) },
@@ -62,30 +69,17 @@ fun LauncherScreen(
         onApps = { onMenu(MenuTarget.APPS) },
         onSplitScreen = onSplit,
         onSettings = onSettings,
-        onVoiceCommand = {
-            // Sesli komut özelliği - mevcut CVSApp'teki handler'a bağlanacak
-            onMenu(MenuTarget.PHONE) // Geçici olarak Phone'a yönlendir
-        },
-        onMediaControl = {
-            // Medya kontrol - mevcut MediaSessionHelper'a bağlanacak
-            mediaHelper.playPause()
-            playing = !playing
-        },
-        onBluetooth = {
-            // Bluetooth ekranına git
-            onMenu(MenuTarget.PHONE) // Geçici olarak Phone (Bluetooth altında)
-        },
-        onQuickConnect = {
-            // QuickConnectDialog - NewDashboard'ın kendi içinde gösteriliyor
-        },
-        onNightMode = {
-            // Gece/Gündüz modu - tema değiştirme (şimdilik toast göster)
-            Toast.makeText(context, "Gece/Gündüz modu yakında", Toast.LENGTH_SHORT).show()
-        },
-        isLandscape = true // Manifest'te sensorLandscape ayarlandı
+        onReturnToPhone = {
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(homeIntent)
+        }
     )
 }
 
+// Keep MenuColumn for other uses (Settings screen, etc.)
 @Composable
 private fun MenuColumn(
     modifier: Modifier,
@@ -97,9 +91,9 @@ private fun MenuColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 6.dp)
     ) {
-        DashboardButton(strings.radio, Icons.Filled.Radio, { onMenu(MenuTarget.RADIO) }, Modifier.weight(1f).fillMaxWidth(), compact = false, horizontal = true)
-        DashboardButton(strings.navi, Icons.Filled.Navigation, { onMenu(MenuTarget.NAVI) }, Modifier.weight(1f).fillMaxWidth(), compact = false, horizontal = true)
-        DashboardButton(strings.music, Icons.Filled.MusicNote, { onMenu(MenuTarget.MUSIC) }, Modifier.weight(1f).fillMaxWidth(), compact = false, horizontal = true)
+        DashboardButton(strings.radio, Icons.Filled.Radio, { onMenu(MenuTarget.RADIO) }, Modifier, compact = false, horizontal = true)
+        DashboardButton(strings.navi, Icons.Filled.Navigation, { onMenu(MenuTarget.NAVI) }, Modifier, compact = false, horizontal = true)
+        DashboardButton(strings.music, Icons.Filled.MusicNote, { onMenu(MenuTarget.MUSIC) }, Modifier, compact = false, horizontal = true)
     }
 }
 
@@ -114,8 +108,8 @@ private fun MenuColumnRight(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 6.dp)
     ) {
-        DashboardButton(strings.phone, Icons.Filled.Phone, { onMenu(MenuTarget.PHONE) }, Modifier.weight(1f).fillMaxWidth(), compact = false, horizontal = true)
-        DashboardButton(strings.internet, Icons.Filled.Language, { onMenu(MenuTarget.INTERNET) }, Modifier.weight(1f).fillMaxWidth(), compact = false, horizontal = true)
-        DashboardButton(strings.apps, Icons.Filled.Apps, { onMenu(MenuTarget.APPS) }, Modifier.weight(1f).fillMaxWidth(), compact = false, horizontal = true)
+        DashboardButton(strings.phone, Icons.Filled.Phone, { onMenu(MenuTarget.PHONE) }, Modifier, compact = false, horizontal = true)
+        DashboardButton(strings.internet, Icons.Filled.Language, { onMenu(MenuTarget.INTERNET) }, Modifier, compact = false, horizontal = true)
+        DashboardButton(strings.apps, Icons.Filled.Apps, { onMenu(MenuTarget.APPS) }, Modifier, compact = false, horizontal = true)
     }
 }

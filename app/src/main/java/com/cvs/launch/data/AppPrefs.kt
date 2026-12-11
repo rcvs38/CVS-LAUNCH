@@ -1,6 +1,7 @@
 package com.cvs.launch.data
 
 import android.content.Context
+import android.net.Uri
 import com.cvs.launch.BuildConfig
 
 /**
@@ -51,6 +52,15 @@ class AppPrefs private constructor(context: Context) {
     var lastSpeedKmh: Int
         get() = sp.getInt(KEY_LAST_SPEED, 0)
         set(value) = sp.edit().putInt(KEY_LAST_SPEED, value).apply()
+
+    // Car logo preferences
+    var carLogoUri: String?
+        get() = sp.getString(KEY_CAR_LOGO_URI, null)
+        set(value) = sp.edit().putString(KEY_CAR_LOGO_URI, value).apply()
+
+    var carLogoFolderUri: String?
+        get() = sp.getString(KEY_CAR_LOGO_FOLDER_URI, null)
+        set(value) = sp.edit().putString(KEY_CAR_LOGO_FOLDER_URI, value).apply()
 
     fun getFavorites(category: String): List<String> {
         val key = when (category) {
@@ -121,6 +131,8 @@ class AppPrefs private constructor(context: Context) {
         private const val KEY_FAV_NAVI = "fav_navi"
         private const val KEY_FAV_MUSIC = "fav_music"
         private const val KEY_FAV_APPS = "fav_apps"
+        private const val KEY_CAR_LOGO_URI = "car_logo_uri"
+        private const val KEY_CAR_LOGO_FOLDER_URI = "car_logo_folder_uri"
 
         @Volatile
         private var instance: AppPrefs? = null

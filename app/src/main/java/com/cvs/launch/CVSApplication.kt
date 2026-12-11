@@ -8,13 +8,13 @@ import java.util.Locale
 class CVSApplication : Application() {
 
     override fun attachBaseContext(base: Context) {
-        val language = base.getSharedPreferences("cvs_launcher_prefs", Context.MODE_PRIVATE)
-            .getString("language", "tr") ?: "tr"
-        val locale = if (language == "de") Locale.GERMANY else Locale("tr", "TR")
-        val config = Configuration(base.resources.configuration).apply {
-            setLocale(locale)
-            setLayoutDirection(locale)
-        }
-        super.attachBaseContext(base.createConfigurationContext(config))
+        // Do NOT access AppPrefs here - it requires a fully initialized Context
+        // Language will be applied in MainActivity.attachBaseContext instead
+        super.attachBaseContext(base)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // AppPrefs can be safely initialized here if needed
     }
 }

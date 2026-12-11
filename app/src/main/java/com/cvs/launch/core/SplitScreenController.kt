@@ -57,6 +57,7 @@ object SplitScreenController {
     /**
      * Launches an intent. When [split] is true the launch is requested in
      * multi-window mode (and adjacent to the current task where supported).
+     * Uses FLAG_ACTIVITY_LAUNCH_ADJACENT for proper split-screen on Android 7+.
      */
     fun launchIntent(context: Context, intent: Intent, split: Boolean): Boolean {
         val flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -74,9 +75,9 @@ object SplitScreenController {
     }
 
     /**
-     * Opens two apps side by side: left = navigation (or primary), right = music
-     * (or secondary). The first is placed in multi-window, the second is
-     * launched adjacent after the window manager settles.
+     * Opens two apps side by side in split-screen mode.
+     * Uses FLAG_ACTIVITY_LAUNCH_ADJACENT for the second app to ensure proper side-by-side placement.
+     * This is the modern, reliable way to launch split-screen on Android 7+ (API 24+).
      */
     fun splitPair(
         context: Context,
@@ -96,11 +97,33 @@ object SplitScreenController {
         primaryPackage?.let { prefs.splitPrimaryPackage = it }
         secondaryPackage?.let { prefs.splitSecondaryPackage = it }
 
+        // Launch first app in multi-window mode
         val firstStarted = firstIntent?.let { launchIntent(context, it, split = true) } ?: false
         if (secondIntent == null) return firstStarted
+
+        // Launch second app adjacent to the first one (split-screen)
+        // Using FLAG_ACTIVITY_LAUNCH_ADJACENT ensures proper side-by-side placement
         Handler(Looper.getMainLooper()).postDelayed({
             launchIntent(context, secondIntent, split = true)
-        }, 450L)
+        }, 300L) // Reduced delay for faster split-screen activation
+        return true
+    }
+
+    /**
+     * Launches split-screen with two explicitly provided intents.
+     * This is used when user selects apps from the picker dialog.
+     */
+    fun launchSplitPair(
+        context: Context,
+        firstIntent: Intent,
+        secondIntent: Intent
+    ): Boolean {
+        val firstStarted = launchIntent(context, firstIntent, split = true)
+        if (!firstStarted) return false
+
+        Handler(Looper.getMainLooper()).postDelayed({
+            launchIntent(context, secondIntent, split = true)
+        }, 300L)
         return true
     }
 

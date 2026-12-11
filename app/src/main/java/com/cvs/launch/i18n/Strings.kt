@@ -256,6 +256,36 @@ class Strings(val lang: Lang) {
     val appDrawer = pick("UYGULAMALAR", "APPS")
     val pairFirst = pick("Önce bir telefon eşleştirin", "Zuerst ein Telefon koppeln")
 
+    // Voice Assistant
+    val voiceListening = pick("Dinliyorum...", "Ich höre zu...")
+    val voiceTtsFailed = pick("Sesli asistan başlatılamadı", "Sprachassistent konnte nicht gestartet werden")
+    val voicePermissionMic = pick("Mikrofon izni gerekli", "Mikrofonberechtigung erforderlich")
+    val voiceFallbackNeeded = pick("Google Ses Tanıma kullanılamıyor, alternatif yöntem deneniyor", "Google Spracherkennung nicht verfügbar, alternative Methode wird versucht")
+    val voiceFallbackFailed = pick("Alternatif ses tanıma da başarısız oldu", "Alternative Spracherkennung auch fehlgeschlagen")
+    val voiceGreeting = pick("Sizi dinliyorum", "Wie kann ich helfen?")
+    val voiceError = pick("Anlayamadım, lütfen tekrar eder misiniz?", "Ich habe das nicht verstanden, bitte wiederholen Sie es.")
+    val voiceNavStarting = pick("için rota başlatılıyor", "Route wird gestartet")
+    val voiceMusicPlaying = pick("çalınıyor", "wird gespielt")
+    val voiceCalling = pick("aranıyor", "wird angerufen")
+    val voiceMediaStopped = pick("Müzik durduruldu", "Musik gestoppt")
+    val voiceMediaPaused = pick("Müzik duraklatıldı", "Musik pausiert")
+    val voiceMediaResumed = pick("Müzik devam ediyor", "Musik fortgesetzt")
+    val voiceMediaNext = pick("Sonraki şarkı", "Nächstes Lied")
+    val voiceMediaPrevious = pick("Önceki şarkı", "Vorheriges Lied")
+    val voiceRadioOpening = pick("Radyo açılıyor", "Radio wird geöffnet")
+    val voiceSplitActivating = pick("Ekran ikiye bölünüyor", "Split-Screen wird aktiviert")
+    val voiceMergeRestoring = pick("Ekran birleştiriliyor", "Vollbild wird wiederhergestellt")
+    val voiceParkSaving = pick("Park yeri kaydediliyor", "Parkposition wird gespeichert")
+    val voiceFindCar = pick("Aracınıza rota başlatılıyor", "Navigation zum Auto wird gestartet")
+    val voiceSettingsOpening = pick("Ayarlar açılıyor", "Einstellungen werden geöffnet")
+
+    // Radio
+    val carFmRadio = pick("Araç Orijinal FM Radyosu", "Fahrzeug‑Original FM Radio")
+    val internalFmRadio = pick("Dahili FM Radyo", "Internes FM Radio")
+    val internetRadio = pick("İnternet Radyosu", "Internetradio")
+    val localUsbPlayer = pick("Dahili &amp; USB Oynatıcı", "Interner &amp; USB Player")
+    val fileManager = pick("Dosya Yöneticisi", "Dateimanager")
+
     // Parking
     val parkSave = pick("Parken", "Parken")
     val parkFind = pick("Aracımı Bul", "Auto finden")
@@ -274,6 +304,48 @@ class Strings(val lang: Lang) {
     // Return to Phone
     val returnToPhone = pick("Telefona Dön", "Zum Telefon")
     val returnToPhoneDesc = pick("Sistem ana ekranına dön", "Zum System-Startbildschirm")
+
+    // Car Logo Selector
+    val carLogo = pick("Araç Amblemi", "Fahrzeug‑Emblem")
+    val selectCarLogo = pick("Araç Amblemi Seç", "Fahrzeug‑Emblem wählen")
+    val carLogoFolder = pick("Logo Klasörü Seç", "Logo‑Ordner wählen")
+    val pickFromGallery = pick("Galeriden Kendi Logonu Seç", "Eigenes Logo aus Galerie wählen")
+    val defaultLogo = pick("Varsayılan", "Standard")
+    val noLogo = pick("Yok", "Keins")
+    val searchLogos = pick("Logo ara…", "Logos suchen…")
+    val noLogosInFolder = pick("Klasörde logo bulunamadı", "Keine Logos im Ordner gefunden")
+    val selectLogoFolderPrompt = pick("Logo dosyalarının olduğu klasörü seçin (PNG, JPG, WebP)", "Ordner mit Logo‑Dateien wählen (PNG, JPG, WebP)")
+    val logoFolderSelected = pick("Logo klasörü seçildi", "Logo‑Ordner ausgewählt")
+    val logoSelected = pick("Logo seçildi", "Logo ausgewählt")
+    val logoCleared = pick("Logo kaldırıldı", "Logo entfernt")
+
+    // Media Player
+    val mediaPlayer = pick("Medya Oynatıcı", "Medienplayer")
+    val selectMediaSource = pick("Medya Kaynağı Seç", "Medienquelle wählen")
+    val phoneFiles = pick("Telefon Dosyaları", "Telefon‑Dateien")
+    val usbOtg = pick("USB / OTG", "USB / OTG")
+    val noMediaSelected = pick("Medya seçilmedi", "Keine Medien ausgewählt")
+    val playingVideo = pick("Video oynatılıyor…", "Video wird wiedergegeben…")
+    val playingAudio = pick("Ses oynatılıyor…", "Audio wird wiedergegeben…")
+    // previous, next, playPause already defined above in Media section
+    val play = pick("Oynat", "Abspielen")
+    val pause = pick("Duraklat", "Pause")
+
+    // Car Brands
+    val brandMercedes = pick("Mercedes", "Mercedes")
+    val brandBmw = pick("BMW", "BMW")
+    val brandVw = pick("Volkswagen", "Volkswagen")
+    val brandAudi = pick("Audi", "Audi")
+    val brandOpel = pick("Opel", "Opel")
+    val brandFord = pick("Ford", "Ford")
+    val brandRenault = pick("Renault", "Renault")
+    val brandToyota = pick("Toyota", "Toyota")
+    val brandHyundai = pick("Hyundai", "Hyundai")
+    val brandSeat = pick("Seat", "Seat")
+    val brandSkoda = pick("Skoda", "Skoda")
+    val brandFiat = pick("Fiat", "Fiat")
+    val brandPeugeot = pick("Peugeot", "Peugeot")
+    val brandVolvo = pick("Volvo", "Volvo")
 
     fun weatherText(code: Int?): String = when (code) {
         null -> weatherUnknown

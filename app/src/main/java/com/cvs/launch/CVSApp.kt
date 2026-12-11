@@ -1,7 +1,11 @@
 package com.cvs.launch
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
+import android.provider.MediaStore
+
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,6 +25,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cvs.launch.core.AppLauncher
 import com.cvs.launch.core.LaunchableApp
+import com.cvs.launch.core.MediaMeta
+import com.cvs.launch.core.MediaSessionHelper
 import com.cvs.launch.core.MenuTarget
 import com.cvs.launch.core.SplitScreenController
 import com.cvs.launch.data.AllAppsRepository
@@ -30,8 +36,6 @@ import com.cvs.launch.data.ContactStore
 import com.cvs.launch.i18n.Lang
 import com.cvs.launch.i18n.LocalStrings
 import com.cvs.launch.i18n.Strings
-import com.cvs.launch.services.CvsSplitScreenService
-import com.cvs.launch.services.CvsSplitScreenServiceHolder
 import com.cvs.launch.services.FloatingControlService
 import com.cvs.launch.ui.AdminLoginScreen
 import com.cvs.launch.ui.AdminPanelScreen
@@ -45,8 +49,10 @@ import com.cvs.launch.ui.theme.CvsTheme
 import com.cvs.launch.util.HomeRole
 import com.cvs.launch.util.OverlayPermission
 import com.cvs.launch.util.Permissions
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Screen { Home, Settings, Bluetooth, Contacts, AdminLogin, AdminPanel }
@@ -75,35 +81,22 @@ fun CVSApp(activity: MainActivity) {
     var resumeTick by remember { mutableIntStateOf(0) }
     var permissionTick by remember { mutableIntStateOf(0) }
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                resumeTick++
-                overlayEnabled = prefs.overlayEnabled
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    val coroutineScope = remember { CoroutineScope(Dispatchers.Main) }
+    val mediaHelper = remember { MediaSessionHelper(context) }
+
+    // Toast function (defined early for use in other functions)
+    val toast: (String) -> Unit = { message ->
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
+    // Permission launcher (defined early)
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         permissionTick++
     }
 
-    LaunchedEffect(Unit) {
-        installedApps = withContext(Dispatchers.IO) { AppLauncher.installedApps(context) }
-        delay(800L)
-        val missing = Permissions.missing(context)
-        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
-    }
-
-    val toast: (String) -> Unit = { message ->
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-    }
-
+    // Helper functions (defined before use)
     fun allApps(): List<LaunchableApp> =
         installedApps.ifEmpty { AppLauncher.installedApps(context) }
 
@@ -177,29 +170,50 @@ fun CVSApp(activity: MainActivity) {
         toast(strings.merge)
     }
 
-    // New split-screen toggle using AccessibilityService
-    val toggleSplitScreen: () -> Unit = {
-        if (CvsSplitScreenService.isEnabled(context)) {
-            CvsSplitScreenServiceHolder.instance?.requestToggle()
-            toast(strings.split)
-            // Split-screen modu tetiklendikten sonra, kullanıcının ikinci uygulamayı seçebilmesi için
-            // sistem ana ekranına (CATEGORY_HOME) geçiş yap
-            val handler = android.os.Handler(Looper.getMainLooper())
-            handler.postDelayed({
-                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                    addCategory(Intent.CATEGORY_HOME)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(homeIntent)
-            }, 500L) // Kısa bir gecikme ile split-screen animasyonu tamamlanana kadar bekle
-        } else {
-            // Show dialog to enable accessibility service
-            // For now, just open settings
-            CvsSplitScreenService.openAccessibilitySettings(context)
-            toast("Erişilebilirlik izni gerekli: Ayarlar açıldı")
-        }
+    /** Opens a dialog to select two apps for split-screen, then launches them side by side */
+    fun chooseSplitAppsForSplitScreen() {
+        // First app selection (left/top)
+        picker = PickerRequest(
+            title = "${strings.navi} · ${strings.chooseApp}",
+            apps = allApps(),
+            onPick = { firstApp, _ ->
+                prefs.splitPrimaryPackage = firstApp.packageName
+                splitTick++
+                // Second app selection (right/bottom)
+                picker = PickerRequest(
+                    title = "${strings.music} · ${strings.chooseApp}",
+                    apps = allApps(),
+                    onPick = { secondApp, _ ->
+                        prefs.splitSecondaryPackage = secondApp.packageName
+                        splitTick++
+                        picker = null
+                        
+                        // Launch both apps in split-screen using FLAG_ACTIVITY_LAUNCH_ADJACENT
+                        val pm = context.packageManager
+                        val firstIntent = pm.getLaunchIntentForPackage(firstApp.packageName)
+                        val secondIntent = pm.getLaunchIntentForPackage(secondApp.packageName)
+                        
+                        if (firstIntent != null && secondIntent != null) {
+                            val launched = SplitScreenController.launchSplitPair(context, firstIntent, secondIntent)
+                            toast(if (launched) strings.splitPair else strings.noAppFound)
+                        } else {
+                            toast(strings.noAppFound)
+                        }
+                    }
+                )
+            },
+            category = AllAppsRepository.FavoriteCategory.APPS,
+            internalTools = emptyList()
+        )
     }
 
+    // Split-screen toggle: Opens app picker dialog to select two apps, then launches them in split-screen
+    // Uses FLAG_ACTIVITY_LAUNCH_ADJACENT - works on ALL Android 7+ devices without accessibility service
+    val toggleSplitScreen: () -> Unit = {
+        chooseSplitAppsForSplitScreen()
+    }
+
+    /** Legacy method for settings screen - just saves the selection without launching */
     fun chooseSplitApps() {
         picker = PickerRequest(
             title = "${strings.navi} · ${strings.chooseApp}",
@@ -250,6 +264,155 @@ fun CVSApp(activity: MainActivity) {
         }
     }
 
+    fun fallbackToMediaSearch(query: String) {
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+            putExtra(MediaStore.EXTRA_MEDIA_FOCUS, MediaStore.Audio.Artists.ENTRY_CONTENT_TYPE)
+            putExtra(MediaStore.EXTRA_MEDIA_ARTIST, query)
+            putExtra(android.app.SearchManager.QUERY, query)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (context.packageManager.resolveActivity(intent, 0) != null) {
+            context.startActivity(intent)
+        } else {
+            toast(strings.noAppFound)
+        }
+    }
+
+    fun playMusicFromQuery(query: String) {
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                val resolver = context.contentResolver
+                val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DATA)
+                val selection = "${MediaStore.Audio.Media.TITLE} LIKE ? OR ${MediaStore.Audio.Media.ARTIST} LIKE ?"
+                val selectionArgs = arrayOf("%$query%", "%$query%")
+                val cursor = resolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, selection, selectionArgs, null)
+
+                cursor?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idIndex = c.getColumnIndex(MediaStore.Audio.Media._ID)
+                        val id = c.getLong(idIndex)
+                        val contentUri = Uri.withAppendedPath(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id.toString())
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(contentUri, "audio/*")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        withContext(Dispatchers.Main) {
+                            try {
+                                context.startActivity(intent)
+                            } catch (e: Exception) {
+                                fallbackToMediaSearch(query)
+                            }
+                        }
+                        return@launch
+                    }
+                }
+
+                withContext(Dispatchers.Main) {
+                    fallbackToMediaSearch(query)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    fallbackToMediaSearch(query)
+                }
+            }
+        }
+    }
+
+    fun makeCall(contactQuery: String) {
+        coroutineScope.launch(Dispatchers.IO) {
+            val contacts = ContactStore.get(context).load().contacts
+            val matchedContact = contacts.find { c ->
+                c.name.lowercase().contains(contactQuery.lowercase()) ||
+                c.number.lowercase().contains(contactQuery.lowercase())
+            }
+
+            matchedContact?.let { contact ->
+                val number = contact.number
+                if (number.isNotBlank()) {
+                    withContext(Dispatchers.Main) {
+                        val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (Permissions.hasCall(context)) {
+                            context.startActivity(intent)
+                        } else {
+                            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(dialIntent)
+                            toast(strings.callPermissionMissing)
+                        }
+                    }
+                }
+            } ?: run {
+                val digitsOnly = contactQuery.filter { it.isDigit() || it == '+' }
+                if (digitsOnly.length >= 7) {
+                    withContext(Dispatchers.Main) {
+                        val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$digitsOnly")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (Permissions.hasCall(context)) {
+                            context.startActivity(intent)
+                        } else {
+                            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digitsOnly")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(dialIntent)
+                            toast(strings.callPermissionMissing)
+                        }
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        toast(strings.noContacts)
+                    }
+                }
+            }
+        }
+    }
+
+    fun handleVoiceCommand(command: String) {
+        when {
+            command.startsWith("navigate:") -> {
+                val destination = command.substringAfter(":")
+                toast("${strings.voiceNavStarting.replace("%s", destination)}")
+            }
+            command.startsWith("music:") -> {
+                val query = command.substringAfter(":")
+                playMusicFromQuery(query)
+            }
+            command.startsWith("call:") -> {
+                val contact = command.substringAfter(":")
+                makeCall(contact)
+            }
+            command == "media_stop" -> {
+                mediaHelper.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))
+                mediaHelper.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_STOP))
+            }
+            command == "media_pause" -> {
+                mediaHelper.playPause()
+            }
+            command == "media_resume" -> {
+                mediaHelper.playPause()
+            }
+            command == "media_next" -> {
+                mediaHelper.next()
+            }
+            command == "media_previous" -> {
+                mediaHelper.previous()
+            }
+            command == "radio" -> {
+                onMenu(MenuTarget.RADIO)
+            }
+            command == "split_screen" -> {
+                toggleSplitScreen()
+            }
+            command == "merge_screen" -> {
+                mergeNow()
+            }
+            command == "park" -> {
+                toast(strings.voiceParkSaving)
+            }
+            command == "find_car" -> {
+                toast(strings.voiceFindCar)
+            }
+            command == "settings" -> {
+                screen = Screen.Settings
+            }
+        }
+    }
+
     fun goBack() {
         when (screen) {
             Screen.Home -> Unit
@@ -260,6 +423,25 @@ fun CVSApp(activity: MainActivity) {
                 screen = Screen.Settings
             }
         }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeTick++
+                overlayEnabled = prefs.overlayEnabled
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) {
+        installedApps = withContext(Dispatchers.IO) { AppLauncher.installedApps(context) }
+        delay(800L)
+        val missing = Permissions.missing(context)
+        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
     }
 
     BackHandler(enabled = picker != null || screen != Screen.Home) {

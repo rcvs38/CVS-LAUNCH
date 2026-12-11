@@ -57,6 +57,10 @@ class MediaSessionHelper(context: Context) {
 
     fun previous() = dispatch(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
 
+    fun dispatchMediaKeyEvent(event: KeyEvent) {
+        runCatching { audioManager?.dispatchMediaKeyEvent(event) }
+    }
+
     private fun dispatch(keyCode: Int) {
         runCatching {
             audioManager?.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))

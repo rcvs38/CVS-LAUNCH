@@ -6,4 +6,141 @@
     <string name="notification_control_title">CVS Kontrollleiste aktiv</string>
     <string name="notification_control_text">Teilen / Zusammenführen am Bildschirmrand.</string>
     <string name="hotspot_auto_starting">Fahrzeug‑Bluetooth verbunden – Hotspot startet …</string>
+
+    <!-- Voice Assistant -->
+    <string name="voice_listening">Ich höre zu…</string>
+    <string name="voice_tts_failed">Sprachassistent konnte nicht gestartet werden</string>
+    <string name="voice_permission_mic">Mikrofonberechtigung erforderlich</string>
+    <string name="voice_fallback_needed">Google Spracherkennung nicht verfügbar, alternative Methode wird versucht</string>
+    <string name="voice_fallback_failed">Alternative Spracherkennung auch fehlgeschlagen</string>
+    <string name="voice_greeting_tr">Sizi dinliyorum</string>
+    <string name="voice_greeting_de">Wie kann ich helfen?</string>
+    <string name="voice_listening_tr">Dinliyorum...</string>
+    <string name="voice_listening_de">Ich höre zu...</string>
+    <string name="voice_error_tr">Anlayamadım, lütfen tekrar eder misiniz?</string>
+    <string name="voice_error_de">Ich habe das nicht verstanden, bitte wiederholen Sie es.</string>
+    <string name="voice_nav_starting_tr">%s için rota başlatılıyor</string>
+    <string name="voice_nav_starting_de">Route zu %s wird gestartet</string>
+    <string name="voice_music_playing_tr">%s çalınıyor</string>
+    <string name="voice_music_playing_de">%s wird gespielt</string>
+    <string name="voice_calling_tr">%s aranıyor</string>
+    <string name="voice_calling_de">%s wird angerufen</string>
+    <string name="voice_media_stopped_tr">Müzik durduruldu</string>
+    <string name="voice_media_stopped_de">Musik gestoppt</string>
+    <string name="voice_media_paused_tr">Müzik duraklatıldı</string>
+    <string name="voice_media_paused_de">Musik pausiert</string>
+    <string name="voice_media_resumed_tr">Müzik devam ediyor</string>
+    <string name="voice_media_resumed_de">Musik fortgesetzt</string>
+    <string name="voice_media_next_tr">Sonraki şarkı</string>
+    <string name="voice_media_next_de">Nächstes Lied</string>
+    <string name="voice_media_previous_tr">Önceki şarkı</string>
+    <string name="voice_media_previous_de">Vorheriges Lied</string>
+    <string name="voice_radio_opening_tr">Radyo açılıyor</string>
+    <string name="voice_radio_opening_de">Radio wird geöffnet</string>
+    <string name="voice_split_activating_tr">Ekran ikiye bölünüyor</string>
+    <string name="voice_split_activating_de">Split-Screen wird aktiviert</string>
+    <string name="voice_merge_restoring_tr">Ekran birleştiriliyor</string>
+    <string name="voice_merge_restoring_de">Vollbild wird wiederhergestellt</string>
+    <string name="voice_park_saving_tr">Park yeri kaydediliyor</string>
+    <string name="voice_park_saving_de">Parkposition wird gespeichert</string>
+    <string name="voice_find_car_tr">Aracınıza rota başlatılıyor</string>
+    <string name="voice_find_car_de">Navigation zum Auto wird gestartet</string>
+    <string name="voice_settings_opening_tr">Ayarlar açılıyor</string>
+    <string name="voice_settings_opening_de">Einstellungen werden geöffnet</string>
+
+    <!-- General UI Strings -->
+    <string name="noAppFound">App nicht gefunden</string>
+    <string name="splitPair">Split-Screen aktiviert</string>
+    <string name="merge">Vollbild wiederhergestellt</string>
+    <string name="chooseApp">App auswählen</string>
+    <string name="saved">Gespeichert</string>
+    <string name="floatingBar">Schwebende Leiste aktiv</string>
+    <string name="overlayPermissionNeeded">Berechtigung zum Zeichnen über anderen Apps erforderlich</string>
+    <string name="granted">Berechtigungen erteilt</string>
+    <string name="callPermissionMissing">Anrufberechtigung erforderlich</string>
+    <string name="noContacts">Kein Kontakt gefunden</string>
+    <string name="homeRequested">Standard-Launcher-Auswahl geöffnet</string>
+    <string name="close">Schließen</string>
+    <string name="searchApps">Apps suchen…</string>
+    <string name="noLaunchableApps">Keine startbaren Apps</string>
+    <string name="openInSplit">Im Split-Screen öffnen</string>
+    <string name="openFullscreen">Im Vollbild öffnen</string>
+    <string name="returnToPhone">Zum Telefon zurück</string>
+    <string name="parkSaved">Parkposition gespeichert</string>
+    <string name="parkNoGps">Kein GPS-Signal</string>
+    <string name="parkFind">Zum Auto navigieren</string>
+    <string name="parkSave">Parkposition speichern</string>
+    <string name="parkSavedAt">Gespeichert: </string>
+    <string name="parkCleared">Parkposition gelöscht</string>
+    <string name="naviAppPickerTitle">Navigations-App wählen</string>
+    <string name="naviAppPickerSubtitle">Karten-App auswählen</string>
+    <string name="allAppsOption">Alle Apps</string>
+
+    <!-- Radio -->
+    <string name="car_fm_radio">Fahrzeug‑Original FM Radio</string>
+    <string name="internal_fm_radio">Internes FM Radio</string>
+    <string name="internet_radio">Internetradio</string>
+    <string name="local_usb_player">Interner &amp; USB Player</string>
+    <string name="file_manager">Dateimanager</string>
+
+    <!-- Accessibility Service for Split Screen -->
+    <string name="split_screen_service_name">CVS Split Screen Service</string>
+    <string name="split_screen_service_desc">Accessibility Service für globale Split-Screen-Steuerung.</string>
+
+    <!-- App Picker Enhancements -->
+    <string name="favorites">Favoriten</string>
+    <string name="all_apps">Alle Apps</string>
+    <string name="internal_tools">Interne Tools</string>
+    <string name="pin_to_favorites">Zu Favoriten hinzufügen</string>
+    <string name="unpin_from_favorites">Aus Favoriten entfernen</string>
+    <string name="long_press_to_pin">Lange drücken zum Hinzufügen</string>
+    <string name="radio_apps">Radio Apps</string>
+    <string name="navi_apps">Navigations-Apps</string>
+    <string name="music_apps">Musik-Apps</string>
+    <string name="fm_radio">FM Radio</string>
+    <string name="maps">Karten</string>
+    <string name="waze">Waze</string>
+
+    <!-- Car Logo Selector -->
+    <string name="carLogo">Fahrzeug‑Emblem</string>
+    <string name="selectCarLogo">Fahrzeug‑Emblem wählen</string>
+    <string name="carLogoFolder">Logo‑Ordner wählen</string>
+    <string name="pickFromGallery">Eigenes Logo aus Galerie wählen</string>
+    <string name="defaultLogo">Standard</string>
+    <string name="noLogo">Keins</string>
+    <string name="searchLogos">Logos suchen…</string>
+    <string name="noLogosInFolder">Keine Logos im Ordner gefunden</string>
+    <string name="selectLogoFolderPrompt">Ordner mit Logo‑Dateien wählen (PNG, JPG, WebP)</string>
+    <string name="logoFolderSelected">Logo‑Ordner ausgewählt</string>
+    <string name="logoSelected">Logo ausgewählt</string>
+    <string name="logoCleared">Logo entfernt</string>
+
+    <!-- Media Player -->
+    <string name="mediaPlayer">Medienplayer</string>
+    <string name="selectMediaSource">Medienquelle wählen</string>
+    <string name="phoneFiles">Telefon‑Dateien</string>
+    <string name="usbOtg">USB / OTG</string>
+    <string name="noMediaSelected">Keine Medien ausgewählt</string>
+    <string name="playingVideo">Video wird wiedergegeben…</string>
+    <string name="playingAudio">Audio wird wiedergegeben…</string>
+    <string name="previous">Zurück</string>
+    <string name="play">Abspielen</string>
+    <string name="pause">Pause</string>
+    <string name="next">Weiter</string>
+
+    <!-- Car Brands -->
+    <string name="brand_mercedes">Mercedes</string>
+    <string name="brand_bmw">BMW</string>
+    <string name="brand_vw">Volkswagen</string>
+    <string name="brand_audi">Audi</string>
+    <string name="brand_opel">Opel</string>
+    <string name="brand_ford">Ford</string>
+    <string name="brand_renault">Renault</string>
+    <string name="brand_toyota">Toyota</string>
+    <string name="brand_hyundai">Hyundai</string>
+    <string name="brand_seat">Seat</string>
+    <string name="brand_skoda">Skoda</string>
+    <string name="brand_fiat">Fiat</string>
+    <string name="brand_peugeot">Peugeot</string>
+    <string name="brand_volvo">Volvo</string>
 </resources>

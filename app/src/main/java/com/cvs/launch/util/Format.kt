@@ -23,6 +23,8 @@ object Format {
 
     fun temperature(tempC: Double): String = String.format(Locale.getDefault(), "%.0f°", tempC)
 
+    fun battery(level: Int): String = "$level%"
+
     fun initials(name: String): String {
         val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         return when {
@@ -51,5 +53,33 @@ object Format {
         if (bytes <= 0) return ""
         val mb = bytes / (1024.0 * 1024.0)
         return String.format(Locale.getDefault(), "%.1f MB", mb)
+    }
+
+    fun distance(metres: Double): String {
+        if (metres >= 1000) return String.format(Locale.getDefault(), "%.1f km", metres / 1000)
+        return String.format(Locale.getDefault(), "%.0f m", metres)
+    }
+
+    fun duration(seconds: Long): String {
+        val mins = (seconds / 60).coerceAtLeast(1)
+        if (mins >= 60) {
+            val hrs = mins / 60
+            val rem = mins % 60
+            return if (rem > 0) "$hrs sa $rem dk" else "$hrs sa"
+        }
+        return "$mins dk"
+    }
+
+    /** Formats milliseconds to mm:ss or hh:mm:ss for media playback */
+    fun mediaDuration(millis: Long): String {
+        if (millis <= 0) return "0:00"
+        val totalSeconds = millis / 1000
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        val seconds = totalSeconds % 60
+        return if (hours > 0)
+            String.format(Locale.getDefault(), "%d:%02d:%02d", hours, minutes, seconds)
+        else
+            String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
     }
 }

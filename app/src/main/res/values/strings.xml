@@ -7,6 +7,82 @@
     <string name="notification_control_text">Böl / birleşt düğmeleri ekranın kenarında.</string>
     <string name="hotspot_auto_starting">Araç Bluetooth bağlandı - Hotspot açılıyor...</string>
 
+    <!-- Voice Assistant -->
+    <string name="voice_listening">Dinliyorum...</string>
+    <string name="voice_tts_failed">Sesli asistan başlatılamadı</string>
+    <string name="voice_permission_mic">Mikrofon izni gerekli</string>
+    <string name="voice_fallback_needed">Google Ses Tanıma kullanılamıyor, alternatif yöntem deneniyor</string>
+    <string name="voice_fallback_failed">Alternatif ses tanıma da başarısız oldu</string>
+    <string name="voice_greeting_tr">Sizi dinliyorum</string>
+    <string name="voice_greeting_de">Wie kann ich helfen?</string>
+    <string name="voice_listening_tr">Dinliyorum...</string>
+    <string name="voice_listening_de">Ich höre zu...</string>
+    <string name="voice_error_tr">Anlayamadım, lütfen tekrar eder misiniz?</string>
+    <string name="voice_error_de">Ich habe das nicht verstanden, bitte wiederholen Sie es.</string>
+    <string name="voice_nav_starting_tr">%s için rota başlatılıyor</string>
+    <string name="voice_nav_starting_de">Route zu %s wird gestartet</string>
+    <string name="voice_music_playing_tr">%s çalınıyor</string>
+    <string name="voice_music_playing_de">%s wird gespielt</string>
+    <string name="voice_calling_tr">%s aranıyor</string>
+    <string name="voice_calling_de">%s wird angerufen</string>
+    <string name="voice_media_stopped_tr">Müzik durduruldu</string>
+    <string name="voice_media_stopped_de">Musik gestoppt</string>
+    <string name="voice_media_paused_tr">Müzik duraklatıldı</string>
+    <string name="voice_media_paused_de">Musik pausiert</string>
+    <string name="voice_media_resumed_tr">Müzik devam ediyor</string>
+    <string name="voice_media_resumed_de">Musik fortgesetzt</string>
+    <string name="voice_media_next_tr">Sonraki şarkı</string>
+    <string name="voice_media_next_de">Nächstes Lied</string>
+    <string name="voice_media_previous_tr">Önceki şarkı</string>
+    <string name="voice_media_previous_de">Vorheriges Lied</string>
+    <string name="voice_radio_opening_tr">Radyo açılıyor</string>
+    <string name="voice_radio_opening_de">Radio wird geöffnet</string>
+    <string name="voice_split_activating_tr">Ekran ikiye bölünüyor</string>
+    <string name="voice_split_activating_de">Split-Screen wird aktiviert</string>
+    <string name="voice_merge_restoring_tr">Ekran birleştiriliyor</string>
+    <string name="voice_merge_restoring_de">Vollbild wird wiederhergestellt</string>
+    <string name="voice_park_saving_tr">Park yeri kaydediliyor</string>
+    <string name="voice_park_saving_de">Parkposition wird gespeichert</string>
+    <string name="voice_find_car_tr">Aracınıza rota başlatılıyor</string>
+    <string name="voice_find_car_de">Navigation zum Auto wird gestartet</string>
+    <string name="voice_settings_opening_tr">Ayarlar açılıyor</string>
+    <string name="voice_settings_opening_de">Einstellungen werden geöffnet</string>
+
+    <!-- General UI Strings -->
+    <string name="noAppFound">Uygulama bulunamadı</string>
+    <string name="splitPair">Ekran ikiye bölündü</string>
+    <string name="merge">Ekran birleştirildi</string>
+    <string name="chooseApp">Uygulama Seç</string>
+    <string name="saved">Kaydedildi</string>
+    <string name="floatingBar">Yüzen bar etkin</string>
+    <string name="overlayPermissionNeeded">Ekran üzerine çizme izni gerekli</string>
+    <string name="granted">İzinler verildi</string>
+    <string name="callPermissionMissing">Arama izni gerekli</string>
+    <string name="noContacts">Kişi bulunamadı</string>
+    <string name="homeRequested">Varsayılan launcher seçimi açıldı</string>
+    <string name="close">Kapat</string>
+    <string name="searchApps">Uygulama ara...</string>
+    <string name="noLaunchableApps">Başlatılabilir uygulama yok</string>
+    <string name="openInSplit">Bölünmüş ekranda aç</string>
+    <string name="openFullscreen">Tam ekranda aç</string>
+    <string name="returnToPhone">Telefona dön</string>
+    <string name="parkSaved">Park yeri kaydedildi</string>
+    <string name="parkNoGps">GPS sinyali yok</string>
+    <string name="parkFind">Araca git</string>
+    <string name="parkSave">Park yeri kaydet</string>
+    <string name="parkSavedAt">Kaydedildi: </string>
+    <string name="parkCleared">Park yeri silindi</string>
+    <string name="naviAppPickerTitle">Navigasyon Uygulaması Seç</string>
+    <string name="naviAppPickerSubtitle">Harita uygulaması seçin</string>
+    <string name="allAppsOption">Tüm Uygulamalar</string>
+
+    <!-- Radio -->
+    <string name="car_fm_radio">Araç Orijinal FM Radyosu</string>
+    <string name="internal_fm_radio">Dahili FM Radyo</string>
+    <string name="internet_radio">İnternet Radyosu</string>
+    <string name="local_usb_player">Dahili &amp; USB Oynatıcı</string>
+    <string name="file_manager">Dosya Yöneticisi</string>
+
     <!-- Accessibility Service for Split Screen -->
     <string name="split_screen_service_name">CVS Split Screen Service</string>
     <string name="split_screen_service_desc">Global bölünmüş ekran (split-screen) açma/kapama işlemi için erişilebilirlik servisi.</string>
@@ -22,9 +98,49 @@
     <string name="navi_apps">Navigasyon Uygulamaları</string>
     <string name="music_apps">Müzik Uygulamaları</string>
     <string name="fm_radio">FM Radyo</string>
-    <string name="internet_radio">İnternet Radyosu</string>
-    <string name="local_usb_player">Dahili &amp; USB Oynatıcı</string>
-    <string name="file_manager">Dosya Yöneticisi</string>
     <string name="maps">Haritalar</string>
     <string name="waze">Waze</string>
+
+    <!-- Car Logo Selector -->
+    <string name="carLogo">Araç Amblemi</string>
+    <string name="selectCarLogo">Araç Amblemi Seç</string>
+    <string name="carLogoFolder">Logo Klasörü Seç</string>
+    <string name="pickFromGallery">Galeriden Kendi Logonu Seç</string>
+    <string name="defaultLogo">Varsayılan</string>
+    <string name="noLogo">Yok</string>
+    <string name="searchLogos">Logo ara…</string>
+    <string name="noLogosInFolder">Klasörde logo bulunamadı</string>
+    <string name="selectLogoFolderPrompt">Logo dosyalarının olduğu klasörü seçin (PNG, JPG, WebP)</string>
+    <string name="logoFolderSelected">Logo klasörü seçildi</string>
+    <string name="logoSelected">Logo seçildi</string>
+    <string name="logoCleared">Logo kaldırıldı</string>
+
+    <!-- Media Player -->
+    <string name="mediaPlayer">Medya Oynatıcı</string>
+    <string name="selectMediaSource">Medya Kaynağı Seç</string>
+    <string name="phoneFiles">Telefon Dosyaları</string>
+    <string name="usbOtg">USB / OTG</string>
+    <string name="noMediaSelected">Medya seçilmedi</string>
+    <string name="playingVideo">Video oynatılıyor…</string>
+    <string name="playingAudio">Ses oynatılıyor…</string>
+    <string name="previous">Önceki</string>
+    <string name="play">Oynat</string>
+    <string name="pause">Duraklat</string>
+    <string name="next">Sonraki</string>
+
+    <!-- Car Brands -->
+    <string name="brand_mercedes">Mercedes</string>
+    <string name="brand_bmw">BMW</string>
+    <string name="brand_vw">Volkswagen</string>
+    <string name="brand_audi">Audi</string>
+    <string name="brand_opel">Opel</string>
+    <string name="brand_ford">Ford</string>
+    <string name="brand_renault">Renault</string>
+    <string name="brand_toyota">Toyota</string>
+    <string name="brand_hyundai">Hyundai</string>
+    <string name="brand_seat">Seat</string>
+    <string name="brand_skoda">Skoda</string>
+    <string name="brand_fiat">Fiat</string>
+    <string name="brand_peugeot">Peugeot</string>
+    <string name="brand_volvo">Volvo</string>
 </resources>
