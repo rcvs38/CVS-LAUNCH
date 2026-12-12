@@ -468,6 +468,7 @@ fun HorizontalDashboard(
             onNetflix = {
                 launchExternalApp("com.netflix.mediaclient", "https://www.netflix.com")
             },
+            onSplitScreen = onSplitScreen,
             onSettings = onSettings,
             onRequestLocation = requestLocation,
             modifier = Modifier
@@ -772,7 +773,7 @@ fun CenterPanel(
     )
 }
 
-// 3. BOTTOM BAR - Park · Files · YouTube · CVS LAUNCHER + logo · USB · Netflix · Settings
+// 3. BOTTOM BAR - Park · Files · YouTube · CVS LAUNCHER + logo · USB · Ekran Böl · Netflix · Settings
 @Composable
 fun BottomBar(
     onPhoneFiles: () -> Unit,
@@ -780,6 +781,7 @@ fun BottomBar(
     onUsbLongPress: () -> Unit,
     onYouTube: () -> Unit,
     onNetflix: () -> Unit,
+    onSplitScreen: () -> Unit,
     onSettings: () -> Unit,
     onRequestLocation: () -> Unit,
     modifier: Modifier = Modifier
@@ -848,6 +850,13 @@ fun BottomBar(
                 onClick = onUsb,
                 tight = tight,
                 onLongClick = onUsbLongPress
+            )
+            // Ekran Böl button - compact, next to USB
+            BottomBarAction(
+                icon = Icons.Filled.CallSplit,
+                label = strings.splitScreenShort,
+                onClick = onSplitScreen,
+                tight = tight
             )
             BottomBarAction(
                 icon = Icons.Filled.LocalMovies,

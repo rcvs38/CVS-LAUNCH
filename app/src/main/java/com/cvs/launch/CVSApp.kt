@@ -1,15 +1,42 @@
 package com.cvs.launch
 
+import android.app.ActivityOptions
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Looper
 import android.provider.MediaStore
+import android.Manifest
 
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -19,7 +46,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cvs.launch.ui.components.CvsButton
+import com.cvs.launch.ui.theme.Cvs
+import com.cvs.launch.ui.theme.glossySurface
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -82,6 +120,11 @@ fun CVSApp(activity: MainActivity) {
     var resumeTick by remember { mutableIntStateOf(0) }
     var permissionTick by remember { mutableIntStateOf(0) }
 
+    // Onboarding state
+    var showOnboarding by remember { mutableStateOf(!prefs.onboardingShown) }
+    var onboardingLocationDone by remember { mutableStateOf(Permissions.hasLocation(context)) }
+    var onboardingNaviSelected by remember { mutableStateOf(prefs.splitPrimaryPackage != null) }
+
     val coroutineScope = remember { CoroutineScope(Dispatchers.Main) }
     val mediaHelper = remember { MediaSessionHelper(context) }
 
@@ -95,7 +138,13 @@ fun CVSApp(activity: MainActivity) {
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         permissionTick++
+        onboardingLocationDone = Permissions.hasLocation(context)
     }
+
+    // Multi-window settings launcher (for Samsung Advanced Features / Labs)
+    val multiWindowSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { }
 
     // Helper functions (defined before use)
     fun allApps(): List<LaunchableApp> =
@@ -228,10 +277,58 @@ fun CVSApp(activity: MainActivity) {
         )
     }
 
-    // Split-screen toggle: Opens app picker dialog to select two apps, then launches them in split-screen
-    // Uses FLAG_ACTIVITY_LAUNCH_ADJACENT - works on ALL Android 7+ devices without accessibility service
+    fun openNavigationPickerForSplit() {
+        val cat = AllAppsRepository.FavoriteCategory.NAVI
+        picker = PickerRequest(
+            title = strings.onboardingNavi,
+            apps = AppLauncher.appsForTarget(context, MenuTarget.NAVI),
+            onPick = { app, _ ->
+                prefs.splitPrimaryPackage = app.packageName
+                splitTick++
+                val launched = AppLauncher.launchPackage(context, app.packageName, split = true)
+                if (!launched) toast(strings.noAppFound)
+                picker = null
+            },
+            category = cat,
+            internalTools = AllAppsRepository.getInternalTools(context, cat)
+        )
+    }
+
+    // Split-screen toggle: Launches last selected navigation in split-screen, or opens picker if none selected
+    // Uses FLAG_ACTIVITY_LAUNCH_ADJACENT | FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_MULTIPLE_TASK + ActivityOptions.makeBasic()
     val toggleSplitScreen: () -> Unit = {
-        chooseSplitAppsForSplitScreen()
+        val savedNaviPkg = prefs.splitPrimaryPackage
+        if (savedNaviPkg != null) {
+            // Try to launch saved navigation app in split-screen
+            val pm = context.packageManager
+            val intent: Intent? = pm.getLaunchIntentForPackage(savedNaviPkg)
+            if (intent != null) {
+                intent.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
+                    Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                )
+                val options = ActivityOptions.makeBasic()
+                val launched = runCatching {
+                    context.startActivity(intent, options.toBundle())
+                    true
+                }.getOrElse {
+                    // Fallback without options bundle
+                    runCatching {
+                        context.startActivity(intent)
+                        true
+                    }.getOrDefault(false)
+                }
+                toast(if (launched) strings.splitPair else strings.noAppFound)
+            } else {
+                // Package no longer available, clear and show picker
+                prefs.splitPrimaryPackage = null
+                openNavigationPickerForSplit()
+            }
+        } else {
+            // No saved navigation, show picker
+            openNavigationPickerForSplit()
+        }
     }
 
     /** Legacy method for settings screen - just saves the selection without launching */
@@ -308,7 +405,7 @@ fun CVSApp(activity: MainActivity) {
                 val selectionArgs = arrayOf("%$query%", "%$query%")
                 val cursor = resolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, selection, selectionArgs, null)
 
-                cursor?.use { c ->
+                cursor?.use { c: android.database.Cursor ->
                     if (c.moveToFirst()) {
                         val idIndex = c.getColumnIndex(MediaStore.Audio.Media._ID)
                         val id = c.getLong(idIndex)
@@ -590,6 +687,254 @@ fun CVSApp(activity: MainActivity) {
                     }
                 }
             }
+
+            // Onboarding Overlay
+            if (showOnboarding) {
+                OnboardingCard(
+                    onDismiss = {
+                        prefs.onboardingShown = true
+                        showOnboarding = false
+                    },
+                    onLocationPermission = {
+                        val missing = Permissions.missing(context)
+                        if (missing.contains(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
+                        } else {
+                            onboardingLocationDone = true
+                        }
+                    },
+                    onMultiWindowSettings = {
+                        // Try Samsung Advanced Features / Labs first, fallback to Settings
+                        val intent = Intent().apply {
+                            action = "com.samsung.android.settings.MULTI_WINDOW_SETTINGS"
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        if (context.packageManager.resolveActivity(intent, 0) != null) {
+                            multiWindowSettingsLauncher.launch(intent)
+                        } else {
+                            // Fallback to general settings
+                            val fallback = Intent(android.provider.Settings.ACTION_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            multiWindowSettingsLauncher.launch(fallback)
+                        }
+                    },
+                    onNaviSelect = {
+                        val cat = AllAppsRepository.FavoriteCategory.NAVI
+                        picker = PickerRequest(
+                            title = strings.onboardingNavi,
+                            apps = AppLauncher.appsForTarget(context, MenuTarget.NAVI),
+                            onPick = { app, _ ->
+                                prefs.splitPrimaryPackage = app.packageName
+                                onboardingNaviSelected = true
+                                splitTick++
+                                val launched = AppLauncher.launchPackage(context, app.packageName, split = false)
+                                if (!launched) toast(strings.noAppFound)
+                                picker = null
+                            },
+                            category = cat,
+                            internalTools = AllAppsRepository.getInternalTools(context, cat)
+                        )
+                    },
+                    locationDone = onboardingLocationDone,
+                    naviSelected = onboardingNaviSelected,
+                    strings = strings
+                )
+            }
+        }
+    }
+}
+
+// Onboarding Card - shown once on first launch
+@Composable
+fun OnboardingCard(
+    onDismiss: () -> Unit,
+    onLocationPermission: () -> Unit,
+    onMultiWindowSettings: () -> Unit,
+    onNaviSelect: () -> Unit,
+    locationDone: Boolean,
+    naviSelected: Boolean,
+    strings: Strings
+) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        // Dimmed background
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.6f))
+                .clickable(onClick = { /* prevent dismissal by background tap */ })
+        )
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.9f)
+                .padding(16.dp)
+                .glossySurface(corner = 22.dp),
+            colors = androidx.compose.material3.CardDefaults.cardColors(
+                containerColor = Cvs.EmeraldDark.copy(alpha = 0.98f)
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Title
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = Cvs.Mint,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = strings.onboardingTitle,
+                        color = Cvs.White,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 18.sp,
+                        letterSpacing = 0.5.sp
+                    )
+                }
+
+                Text(
+                    text = strings.onboardingDesc,
+                    color = Cvs.TextDim,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+
+                // 1. Location Permission
+                OnboardingRow(
+                    icon = Icons.Filled.LocationOn,
+                    title = strings.onboardingLocation,
+                    description = strings.onboardingLocationDesc,
+                    done = locationDone,
+                    buttonText = strings.onboardingLocationButton,
+                    onButtonClick = onLocationPermission,
+                    buttonEnabled = !locationDone
+                )
+
+                // 2. Multi-window Settings
+                OnboardingRow(
+                    icon = Icons.Filled.Settings,
+                    title = strings.onboardingMultiWindow,
+                    description = strings.onboardingMultiWindowDesc,
+                    done = false, // Can't detect if user actually enabled it
+                    buttonText = strings.onboardingMultiWindowButton,
+                    onButtonClick = onMultiWindowSettings,
+                    buttonEnabled = true
+                )
+
+                // 3. Navigation App Selection
+                OnboardingRow(
+                    icon = Icons.Filled.Navigation,
+                    title = strings.onboardingNavi,
+                    description = strings.onboardingNaviDesc,
+                    done = naviSelected,
+                    buttonText = strings.onboardingNaviButton,
+                    onButtonClick = onNaviSelect,
+                    buttonEnabled = true
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                // Buttons: "Bir daha gösterme" / "Tamam"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = strings.onboardingDontShowAgain,
+                            color = Cvs.TextDim,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+                    CvsButton(
+                        text = strings.onboardingDone,
+                        onClick = onDismiss,
+                        accent = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    done: Boolean,
+    buttonText: String,
+    onButtonClick: () -> Unit,
+    buttonEnabled: Boolean
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glossySurface(corner = 14.dp)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (done) Brush.verticalGradient(listOf(Cvs.Mint, Color(0xFF3ED9A8))) else Cvs.ButtonBrushDark),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = if (done) Cvs.Black else Cvs.Mint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Cvs.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = description,
+                color = Cvs.TextDim,
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (!done || buttonEnabled) {
+            CvsButton(
+                text = buttonText,
+                onClick = onButtonClick,
+                enabled = buttonEnabled,
+                compact = true,
+                modifier = Modifier.width(110.dp)
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.CheckCircle,
+                contentDescription = "Done",
+                tint = Cvs.Mint,
+                modifier = Modifier.size(24.dp)
+            )
         }
     }
 }

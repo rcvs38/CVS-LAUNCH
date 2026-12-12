@@ -405,6 +405,24 @@ class Strings(val lang: Lang) {
     val brandPeugeot = pick("Peugeot", "Peugeot")
     val brandVolvo = pick("Volvo", "Volvo")
 
+    // Onboarding
+    val onboardingTitle = pick("CVS Launcher'a Hoş Geldiniz", "Willkommen bei CVS Launcher")
+    val onboardingDesc = pick("İlk açılışta bu ayarları yapmanız önerilir:", "Beim ersten Start werden diese Einstellungen empfohlen:")
+    val onboardingLocation = pick("Konum İzni", "Standortberechtigung")
+    val onboardingLocationDesc = pick("GPS hızı ve park yeri için gerekli", "Für GPS-Geschwindigkeit und Parkposition erforderlich")
+    val onboardingLocationButton = pick("İzin Ver", "Erlauben")
+    val onboardingMultiWindow = pick("Çoklu Pencere Ayarı", "Multi-Window-Einstellung")
+    val onboardingMultiWindowDesc = pick("Ekran bölme (split-screen) için etkinleştirin", "Für Split-Screen aktivieren")
+    val onboardingMultiWindowButton = pick("Ayarı Aç", "Einstellung öffnen")
+    val onboardingNavi = pick("Navigasyon Uygulaması", "Navigations-App")
+    val onboardingNaviDesc = pick("Yan ekranda açılacak navigasyonu seçin", "Wählen Sie die App für den Seitenscreen")
+    val onboardingNaviButton = pick("Navigasyon Seç", "Navigation wählen")
+    val onboardingDontShowAgain = pick("Bir daha gösterme", "Nicht wieder anzeigen")
+    val onboardingDone = pick("Tamam", "Fertig")
+
+    // Split screen button
+    val splitScreenShort = pick("Ekran Böl", "Bildschirm teilen")
+
     fun weatherText(code: Int?): String = when (code) {
         null -> weatherUnknown
         0 -> weatherClear

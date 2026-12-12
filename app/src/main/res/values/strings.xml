@@ -143,4 +143,23 @@
     <string name="brand_fiat">Fiat</string>
     <string name="brand_peugeot">Peugeot</string>
     <string name="brand_volvo">Volvo</string>
+
+    <!-- Onboarding -->
+    <string name="onboardingTitle">CVS Launcher\'a Hoş Geldiniz</string>
+    <string name="onboardingDesc">İlk açılışta bu ayarları yapmanız önerilir:</string>
+    <string name="onboardingLocation">Konum İzni</string>
+    <string name="onboardingLocationDesc">GPS hızı ve park yeri için gerekli</string>
+    <string name="onboardingLocationButton">İzin Ver</string>
+    <string name="onboardingMultiWindow">Çoklu Pencere Ayarı</string>
+    <string name="onboardingMultiWindowDesc">Ekran bölme (split-screen) için etkinleştirin</string>
+    <string name="onboardingMultiWindowButton">Ayarı Aç</string>
+    <string name="onboardingNavi">Navigasyon Uygulaması</string>
+    <string name="onboardingNaviDesc">Yan ekranda açılacak navigasyonu seçin</string>
+    <string name="onboardingNaviButton">Navigasyon Seç</string>
+    <string name="onboardingDontShowAgain">Bir daha gösterme</string>
+    <string name="onboardingDone">Tamam</string>
+
+    <!-- Split screen button -->
+    <string name="splitScreenShort">Ekran Böl</string>
+    <string name="splitScreenDesc">Son navigasyonu yan ekranda aç</string>
 </resources>

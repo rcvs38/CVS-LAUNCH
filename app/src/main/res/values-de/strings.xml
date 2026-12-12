@@ -143,4 +143,23 @@
     <string name="brand_fiat">Fiat</string>
     <string name="brand_peugeot">Peugeot</string>
     <string name="brand_volvo">Volvo</string>
+
+    <!-- Onboarding -->
+    <string name="onboardingTitle">Willkommen bei CVS Launcher</string>
+    <string name="onboardingDesc">Beim ersten Start werden diese Einstellungen empfohlen:</string>
+    <string name="onboardingLocation">Standortberechtigung</string>
+    <string name="onboardingLocationDesc">Für GPS-Geschwindigkeit und Parkposition erforderlich</string>
+    <string name="onboardingLocationButton">Erlauben</string>
+    <string name="onboardingMultiWindow">Multi-Window-Einstellung</string>
+    <string name="onboardingMultiWindowDesc">Für Split-Screen aktivieren</string>
+    <string name="onboardingMultiWindowButton">Einstellung öffnen</string>
+    <string name="onboardingNavi">Navigations-App</string>
+    <string name="onboardingNaviDesc">Wählen Sie die App für den Seitenscreen</string>
+    <string name="onboardingNaviButton">Navigation wählen</string>
+    <string name="onboardingDontShowAgain">Nicht wieder anzeigen</string>
+    <string name="onboardingDone">Fertig</string>
+
+    <!-- Split screen button -->
+    <string name="splitScreenShort">Bildschirm teilen</string>
+    <string name="splitScreenDesc">Letzte Navigation im Seitenscreen öffnen</string>
 </resources>
