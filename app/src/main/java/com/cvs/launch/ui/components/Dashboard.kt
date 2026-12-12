@@ -281,6 +281,7 @@ fun HorizontalDashboard(
     onInternet: () -> Unit,
     onApps: () -> Unit,
     onSplitScreen: () -> Unit,
+    onSplitScreenLongPress: () -> Unit,
     onSettings: () -> Unit,
     onReturnToPhone: () -> Unit,
     modifier: Modifier = Modifier
@@ -469,6 +470,7 @@ fun HorizontalDashboard(
                 launchExternalApp("com.netflix.mediaclient", "https://www.netflix.com")
             },
             onSplitScreen = onSplitScreen,
+            onSplitScreenLongPress = onSplitScreenLongPress,
             onSettings = onSettings,
             onRequestLocation = requestLocation,
             modifier = Modifier
@@ -782,6 +784,7 @@ fun BottomBar(
     onYouTube: () -> Unit,
     onNetflix: () -> Unit,
     onSplitScreen: () -> Unit,
+    onSplitScreenLongPress: () -> Unit,
     onSettings: () -> Unit,
     onRequestLocation: () -> Unit,
     modifier: Modifier = Modifier
@@ -856,7 +859,8 @@ fun BottomBar(
                 icon = Icons.Filled.CallSplit,
                 label = strings.splitScreenShort,
                 onClick = onSplitScreen,
-                tight = tight
+                tight = tight,
+                onLongClick = onSplitScreenLongPress
             )
             BottomBarAction(
                 icon = Icons.Filled.LocalMovies,

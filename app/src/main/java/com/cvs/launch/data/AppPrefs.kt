@@ -13,6 +13,11 @@ class AppPrefs private constructor(context: Context) {
     private val appContext = context.applicationContext ?: context
     private val sp = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    private val ownPackage = appContext.packageName
+    private val blockedPackages = setOf("com.android.settings", "com.samsung.android.settings", ownPackage)
+
+    private fun isBlockedPackage(pkg: String?): Boolean = pkg != null && blockedPackages.contains(pkg)
+
     var language: String
         get() = sp.getString(KEY_LANGUAGE, "tr") ?: "tr"
         set(value) = sp.edit().putString(KEY_LANGUAGE, value).apply()
@@ -30,8 +35,22 @@ class AppPrefs private constructor(context: Context) {
         set(value) = sp.edit().putString(KEY_LAST_PACKAGE, value).apply()
 
     var splitPrimaryPackage: String?
-        get() = sp.getString(KEY_SPLIT_PRIMARY, null)
-        set(value) = sp.edit().putString(KEY_SPLIT_PRIMARY, value).apply()
+        get() {
+            val pkg = sp.getString(KEY_SPLIT_PRIMARY, null)
+            return if (isBlockedPackage(pkg)) {
+                // Clear invalid stored value
+                sp.edit().remove(KEY_SPLIT_PRIMARY).apply()
+                null
+            } else pkg
+        }
+        set(value) {
+            if (isBlockedPackage(value)) {
+                // Don't save blocked packages, clear if previously set
+                sp.edit().remove(KEY_SPLIT_PRIMARY).apply()
+            } else {
+                sp.edit().putString(KEY_SPLIT_PRIMARY, value).apply()
+            }
+        }
 
     var splitSecondaryPackage: String?
         get() = sp.getString(KEY_SPLIT_SECONDARY, null)

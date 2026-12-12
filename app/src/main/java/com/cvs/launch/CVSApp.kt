@@ -301,6 +301,64 @@ fun CVSApp(activity: MainActivity) {
         )
     }
 
+    /** Opens NavigationAppPickerDialog for split-screen navigation selection.
+     * When user picks an app, saves it as splitPrimaryPackage AND launches immediately in split-screen. */
+    fun openNavigationPickerForSplitScreen() {
+        val cat = AllAppsRepository.FavoriteCategory.NAVI
+        picker = PickerRequest(
+            title = strings.onboardingNavi,
+            apps = AppLauncher.appsForTarget(context, MenuTarget.NAVI),
+            onPick = { app, _ ->
+                prefs.splitPrimaryPackage = app.packageName
+                splitTick++
+                // Launch immediately in split-screen with adjacent flags
+                val pm = context.packageManager
+                val launchIntent = pm.getLaunchIntentForPackage(app.packageName)
+                if (launchIntent != null) {
+                    launchIntent.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
+                        Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                    )
+                    val options = ActivityOptions.makeBasic()
+                    val launched = runCatching {
+                        context.startActivity(launchIntent, options.toBundle())
+                        true
+                    }.getOrElse {
+                        runCatching {
+                            context.startActivity(launchIntent)
+                            true
+                        }.getOrDefault(false)
+                    }
+                    toast(if (launched) strings.splitPair else strings.noAppFound)
+                } else {
+                    toast(strings.noAppFound)
+                }
+                picker = null
+            },
+            category = cat,
+            internalTools = AllAppsRepository.getInternalTools(context, cat)
+        )
+    }
+
+    /** Opens NavigationAppPickerDialog for changing the saved navigation app (long press on Ekran Böl).
+     * When user picks an app, saves it as splitPrimaryPackage but does NOT launch automatically. */
+    fun openNavigationPickerForSplitScreenChange() {
+        val cat = AllAppsRepository.FavoriteCategory.NAVI
+        picker = PickerRequest(
+            title = strings.naviAppPickerTitle,
+            apps = AppLauncher.appsForTarget(context, MenuTarget.NAVI),
+            onPick = { app, _ ->
+                prefs.splitPrimaryPackage = app.packageName
+                splitTick++
+                toast("${strings.saved}: ${app.label}")
+                picker = null
+            },
+            category = cat,
+            internalTools = AllAppsRepository.getInternalTools(context, cat)
+        )
+    }
+
     // Split-screen toggle: Launches last selected navigation in split-screen, or opens picker if none selected
     // Uses FLAG_ACTIVITY_LAUNCH_ADJACENT | FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_MULTIPLE_TASK + ActivityOptions.makeBasic()
     val toggleSplitScreen: () -> Unit = {
@@ -330,11 +388,11 @@ fun CVSApp(activity: MainActivity) {
             } else {
                 // Package no longer available, clear and show picker
                 prefs.splitPrimaryPackage = null
-                openNavigationPickerForSplit()
+                openNavigationPickerForSplitScreen()
             }
         } else {
             // No saved navigation, show picker
-            openNavigationPickerForSplit()
+            openNavigationPickerForSplitScreen()
         }
     }
 
@@ -581,6 +639,7 @@ fun CVSApp(activity: MainActivity) {
                         onMenu = onMenu,
                         onSettings = { screen = Screen.Settings },
                         onSplit = toggleSplitScreen,
+                        onSplitLongPress = ::openNavigationPickerForSplitScreenChange,
                         onMerge = mergeNow
                     )
 

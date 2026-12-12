@@ -39,6 +39,7 @@ fun LauncherScreen(
     onMenu: (MenuTarget) -> Unit,
     onSettings: () -> Unit,
     onSplit: () -> Unit,
+    onSplitLongPress: () -> Unit,
     onMerge: () -> Unit
 ) {
     val strings = LocalStrings.current
@@ -68,6 +69,7 @@ fun LauncherScreen(
         onInternet = { onMenu(MenuTarget.INTERNET) },
         onApps = { onMenu(MenuTarget.APPS) },
         onSplitScreen = onSplit,
+        onSplitScreenLongPress = onSplitLongPress,
         onSettings = onSettings,
         onReturnToPhone = {
             val homeIntent = Intent(Intent.ACTION_MAIN).apply {
