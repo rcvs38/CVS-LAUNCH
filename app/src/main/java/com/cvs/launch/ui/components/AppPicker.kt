@@ -836,4 +836,3 @@ private fun NavigationAppRow(
         }
     }
 }
-}
