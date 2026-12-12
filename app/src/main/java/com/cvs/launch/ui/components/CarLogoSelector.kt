@@ -113,7 +113,10 @@ private fun decodeBitmap(context: Context, uri: Uri, maxSize: Int = 900): Bitmap
             sample *= 2
         }
     }
-    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
     context.contentResolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, options)
     }
@@ -160,7 +163,10 @@ private fun defaultLogoBitmap(context: Context): ImageBitmap? = runCatching {
     BitmapFactory.decodeResource(
         context.resources,
         com.cvs.launch.R.drawable.car_logo_default,
-        BitmapFactory.Options().apply { inScaled = false }
+        BitmapFactory.Options().apply {
+            inScaled = false
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
     )
 }.getOrNull()?.let { processCarLogo(it) }
 
@@ -187,15 +193,17 @@ private fun silhouetteLogoState(context: Context): LogoState {
 
 /**
  * Cleans a car logo before it is placed in the centre square:
- *  1. Already transparent artwork (all four corners alpha < 20) is left alone.
- *  2. Otherwise every white area is flood-filled to transparent: the outer
- *     background starting from the image border, plus (only when
- *     [clearEnclosedWhite] is true) the enclosed white pockets inside letters
- *     and emblems. A pixel only counts as white when r/g/b >= 244 and the
- *     chroma spread is <= 14, so coloured chrome reflections survive. The
- *     bottom-bar button passes false so its white bodywork is never pierced.
- *  3. Light neutral fringe pixels (min channel >= 215) that touch a
- *     transparent neighbour are feathered instead of leaving a hard halo.
+ *  1. Everything runs on a mutable ARGB_8888 copy with hasAlpha = true, so
+ *     transparency is honoured even when the source was RGB_565/immutable.
+ *  2. White areas are flood-filled to transparent: the outer background
+ *     starting from every image border, plus (only when [clearEnclosedWhite]
+ *     is true) the enclosed white pockets inside letters and emblems. A pixel
+ *     only counts as white when r/g/b >= 225 and the chroma spread is <= 22,
+ *     so coloured chrome reflections survive. The bottom-bar button passes
+ *     false so its white bodywork is never pierced.
+ *  3. Light neutral fringe pixels (min channel >= 195, chroma spread <= 22)
+ *     that touch a transparent neighbour are feathered instead of leaving a
+ *     hard white halo.
  *  4. The empty border is cropped using an alpha > 15 bounding box.
  *
  * Uses BitmapFactory + asImageBitmap only, no image loading library.
@@ -205,6 +213,7 @@ private fun processCarLogo(
     clearEnclosedWhite: Boolean = true
 ): ImageBitmap? = runCatching {
     val bitmap = source.copy(Bitmap.Config.ARGB_8888, true) ?: source
+    bitmap.setHasAlpha(true)
     val width = bitmap.width
     val height = bitmap.height
     if (width < 2 || height < 2) return@runCatching bitmap.asImageBitmap()
@@ -217,13 +226,11 @@ private fun processCarLogo(
         val r = (pixel shr 16) and 0xFF
         val g = (pixel shr 8) and 0xFF
         val b = pixel and 0xFF
-        return r >= 244 && g >= 244 && b >= 244 &&
-            (maxOf(r, g, b) - minOf(r, g, b)) <= 14
+        return r >= 225 && g >= 225 && b >= 225 &&
+            (maxOf(r, g, b) - minOf(r, g, b)) <= 22
     }
 
-    val corners = intArrayOf(0, width - 1, (height - 1) * width, width * height - 1)
-    val alreadyTransparent = corners.all { alphaOf(pixels[it]) < 20 }
-    if (!alreadyTransparent) {
+    if (pixels.any { alphaOf(it) > 0 }) {
         val visited = BooleanArray(pixels.size)
         val queue = IntArray(pixels.size)
 
@@ -298,9 +305,9 @@ private fun processCarLogo(
                 val b = pixel and 0xFF
                 val minChannel = minOf(r, g, b)
                 val maxChannel = maxOf(r, g, b)
-                if (minChannel < 215 || maxChannel - minChannel > 14) continue
+                if (minChannel < 195 || maxChannel - minChannel > 22) continue
 
-                val strength = ((minChannel - 215) / 40f).coerceIn(0f, 1f)
+                val strength = ((minChannel - 195) / 45f).coerceIn(0f, 1f)
                 val softenedAlpha = (alpha * (1f - strength)).toInt().coerceIn(0, 255)
                 softened[index] = (softenedAlpha shl 24) or (pixel and 0x00FFFFFF)
             }

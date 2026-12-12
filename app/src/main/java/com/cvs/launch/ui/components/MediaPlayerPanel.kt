@@ -151,12 +151,7 @@ fun MediaPlayerPanel(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFF0B3D2E), Cvs.Black),
-                    radius = 1400f
-                )
-            )
+            .background(Cvs.Cyan)
     ) {
         // 1. Background: active car logo (audio / idle) or the video surface.
         if (controller.isVideo) {
@@ -164,10 +159,13 @@ fun MediaPlayerPanel(
         } else {
             // Idle: prominent logo. Local audio playing: dimmed. Video and the
             // YouTube WebView never reach this branch, so the logo is hidden.
+            // Keep the aspect ratio intact (Fit) and reserve room at the bottom
+            // so the artwork never runs into the media transport buttons.
             CarLogoArtwork(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(2.dp),
+                    .padding(8.dp)
+                    .padding(bottom = 108.dp),
                 contentScale = ContentScale.Fit,
                 alpha = if (controller.isPlaying) 0.45f else 0.92f
             )
@@ -207,17 +205,22 @@ fun MediaPlayerPanel(
                 SourceTag(current.source)
             }
         } else if (controller.items.isEmpty()) {
-            // Single line in the bottom corner instead of covering the logo.
+            // Single small line tucked into the bottom-left corner, on a
+            // semi-transparent dark-emerald chip so it stays readable on the
+            // turquoise background without covering the logo.
             Text(
                 text = strings.noMediaSelected,
-                color = Cvs.MintDim,
+                color = Cvs.White,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 100.dp)
+                    .padding(start = 12.dp, bottom = 84.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF06261C).copy(alpha = 0.55f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
 
@@ -252,17 +255,14 @@ fun MediaPlayerPanel(
             )
         }
 
-        // 5. Bottom controls: progress + transport.
+        // 5. Bottom controls: progress + transport on a dark-emerald strip so
+        //    they stay readable against the turquoise centre background.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
-                    )
-                )
-                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 8.dp),
+                .background(Cvs.Emerald)
+                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (controller.items.isNotEmpty()) {
@@ -289,7 +289,7 @@ fun MediaPlayerPanel(
                             .fillMaxWidth()
                             .height(5.dp)
                             .clip(RoundedCornerShape(3.dp))
-                            .background(Cvs.EmeraldDark)
+                            .background(Color.White.copy(alpha = 0.28f))
                     )
                     if (fraction > 0f) {
                         Box(
@@ -304,14 +304,14 @@ fun MediaPlayerPanel(
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = Format.mediaDuration(controller.positionMs.toLong()),
-                        color = Cvs.TextDim,
+                        color = Cvs.White.copy(alpha = 0.85f),
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
                         text = Format.mediaDuration(duration.toLong()),
-                        color = Cvs.TextDim,
+                        color = Cvs.White.copy(alpha = 0.85f),
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -802,16 +802,16 @@ private fun YoutubePanel(
         runSearch()
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Cvs.Black)) {
+    Box(modifier = modifier.fillMaxSize().background(Cvs.Cyan)) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Top area: compact search row + compact action row.
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Row 1: search field + clear button.
+                // Row 1: search field + clear button on a dark-emerald strip.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(38.dp)
-                        .background(Color(0xFF06261C))
+                        .background(Cvs.Emerald)
                         .border(1.dp, Color(0xFF7FFFD4)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -943,7 +943,7 @@ private fun YoutubePanel(
                 } else {
                     when {
                         loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = Cvs.Mint, strokeWidth = 2.dp)
+                            CircularProgressIndicator(color = Cvs.Emerald, strokeWidth = 2.dp)
                         }
                         results.isNotEmpty() -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                             itemsIndexed(results) { _, item ->
@@ -963,13 +963,13 @@ private fun YoutubePanel(
                                         modifier = Modifier
                                             .size(28.dp)
                                             .clip(CircleShape)
-                                            .background(Cvs.Mint.copy(alpha = 0.18f)),
+                                            .background(Cvs.Emerald),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             Icons.Filled.PlayArrow,
                                             contentDescription = null,
-                                            tint = Cvs.Mint,
+                                            tint = Cvs.White,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -977,7 +977,7 @@ private fun YoutubePanel(
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             text = item.title,
-                                            color = Cvs.White,
+                                            color = Color(0xFF06261C),
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
@@ -985,7 +985,7 @@ private fun YoutubePanel(
                                         )
                                         Text(
                                             text = item.channel,
-                                            color = Cvs.TextDim,
+                                            color = Color(0xFF0B533B),
                                             fontSize = 9.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -995,12 +995,12 @@ private fun YoutubePanel(
                             }
                         }
                         searched -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(text = strings.noResults, color = Cvs.TextDim, fontSize = 12.sp)
+                            Text(text = strings.noResults, color = Color(0xFF06261C), fontSize = 12.sp)
                         }
                         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
                                 text = strings.youtubeSearchHint,
-                                color = Cvs.TextDim,
+                                color = Color(0xFF06261C),
                                 fontSize = 12.sp,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 24.dp)
@@ -1305,8 +1305,8 @@ private fun WebSmallButton(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(
-                if (highlight) Brush.verticalGradient(listOf(Cvs.Mint, Color(0xFF48DDB0)))
-                else Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.74f), Color.Black.copy(alpha = 0.74f)))
+                if (highlight) Brush.verticalGradient(listOf(Cvs.Amber, Cvs.AmberDeep))
+                else Brush.verticalGradient(listOf(Cvs.Emerald, Cvs.Emerald))
             )
             .clickable(onClick = onClick)
             .padding(horizontal = horizontalPadding, vertical = 5.dp),
@@ -1316,7 +1316,7 @@ private fun WebSmallButton(
         Icon(
             icon,
             contentDescription = label,
-            tint = if (highlight) Cvs.Black else Cvs.Mint,
+            tint = if (highlight) Cvs.Black else Cvs.White,
             modifier = Modifier.size(13.dp)
         )
         Text(

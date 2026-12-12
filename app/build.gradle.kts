@@ -27,8 +27,8 @@ android {
         applicationId = "com.cvs.launch"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = providers.gradleProperty("cvs.version.name").getOrElse("1.0.5")
 
         buildConfigField(
             "String",
