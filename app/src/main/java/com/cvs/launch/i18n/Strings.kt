@@ -360,6 +360,7 @@ class Strings(val lang: Lang) {
     val openInApp = pick("Uygulamada Aç", "In App öffnen")
     val searchYoutube = pick("YouTube'da ara…", "Auf YouTube suchen…")
     val youtubeList = pick("Liste", "Liste")
+    val youtubeAppShort = pick("Uyg.", "App")
     val youtubeSearchHint = pick(
         "Bir arama yazın ve Ara'ya dokunun; sonuçlar burada listelenir.",
         "Suchbegriff eingeben und Suchen antippen; die Treffer erscheinen hier."

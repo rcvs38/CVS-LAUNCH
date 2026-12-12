@@ -80,11 +80,21 @@ object CarLogoChange {
 
 /**
  * Explicit markers stored in [AppPrefs.carLogoUri]. They let us distinguish
- * "nothing chosen yet" (no artwork) from an explicit "Yok" / "Varsayılan"
- * selection (show the bundled fallback artwork).
+ * "nothing chosen yet" (show the bundled artwork) from an explicit "Yok" /
+ * "Varsayılan" selection. A brand chosen in the current version is stored as
+ * "brand:<name>"; a bare legacy brand key (for example "mercedes") is ignored
+ * so old installs fall back to the bundled artwork.
  */
 private const val LOGO_NONE = "none"
 private const val LOGO_DEFAULT = "default"
+private const val LOGO_BRAND_PREFIX = "brand:"
+
+private fun brandMarker(brand: String): String = "$LOGO_BRAND_PREFIX$brand"
+
+private fun brandFromMarker(value: String?): String? = value
+    ?.takeIf { it.startsWith(LOGO_BRAND_PREFIX) }
+    ?.removePrefix(LOGO_BRAND_PREFIX)
+    ?.takeIf { it.isNotBlank() }
 
 private sealed interface LogoState {
     data object None : LogoState
@@ -144,8 +154,15 @@ private fun logoBitmap(
     processCarLogo(scaled, clearEnclosedWhite)
 }.getOrNull()
 
-private fun defaultLogoBitmap(context: Context): ImageBitmap? =
-    logoBitmap(context, com.cvs.launch.R.drawable.car_logo_default)
+private fun defaultLogoBitmap(context: Context): ImageBitmap? = runCatching {
+    // Always decode at native pixel size so the bundled logo is not density
+    // scaled before it reaches the centre square.
+    BitmapFactory.decodeResource(
+        context.resources,
+        com.cvs.launch.R.drawable.car_logo_default,
+        BitmapFactory.Options().apply { inScaled = false }
+    )
+}.getOrNull()?.let { processCarLogo(it) }
 
 /** Bottom-bar button artwork: outer white only, the white bodywork stays intact. */
 private fun carLogoButtonBitmap(context: Context): ImageBitmap? =
@@ -389,6 +406,10 @@ fun CarLogoArtwork(
             uriValue == LOGO_NONE -> silhouetteLogoState(context)
             // "Varsayılan" shows the bundled clean artwork.
             uriValue == LOGO_DEFAULT -> defaultLogoState(context)
+            // Only a brand chosen in the current selector is drawn. Legacy
+            // brand keys such as "mercedes" have no marker and fall through
+            // to the bundled artwork below.
+            brandFromMarker(uriValue) != null -> LogoState.BrandLogo(brandFromMarker(uriValue)!!)
             !uriValue.isNullOrBlank() -> {
                 val bitmap = runCatching {
                     decodeBitmap(context, Uri.parse(uriValue))
@@ -398,8 +419,9 @@ fun CarLogoArtwork(
                 if (bitmap != null) LogoState.BitmapLogo(bitmap)
                 else defaultLogoState(context)
             }
-            !prefs.carLogoBrand.isNullOrBlank() -> LogoState.BrandLogo(prefs.carLogoBrand!!)
-            else -> LogoState.None
+            // No user artwork / URI / brand selection: force the bundled logo
+            // instead of leaving the centre square empty.
+            else -> defaultLogoState(context)
         }
     }
 
@@ -563,8 +585,7 @@ fun CarLogoSelectorDialog(onDismiss: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         items(brands) { brand ->
-                            val selected = prefs.carLogoBrand == brand &&
-                                prefs.carLogoUri.isNullOrBlank()
+                            val selected = prefs.carLogoUri == brandMarker(brand)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -576,7 +597,7 @@ fun CarLogoSelectorDialog(onDismiss: () -> Unit) {
                                     )
                                     .clickable {
                                         prefs.carLogoBrand = brand
-                                        prefs.carLogoUri = null
+                                        prefs.carLogoUri = brandMarker(brand)
                                         prefs.carLogoFolderUri = null
                                         CarLogoChange.bump()
                                         onDismiss()
@@ -610,7 +631,8 @@ fun CarLogoSelectorDialog(onDismiss: () -> Unit) {
                 ) {
                     val usingDefault = prefs.carLogoUri == LOGO_DEFAULT
                     val usingCustom = !prefs.carLogoUri.isNullOrBlank() &&
-                        prefs.carLogoUri != LOGO_NONE && prefs.carLogoUri != LOGO_DEFAULT
+                        prefs.carLogoUri != LOGO_NONE && prefs.carLogoUri != LOGO_DEFAULT &&
+                        brandFromMarker(prefs.carLogoUri) == null
                     LogoOption(
                         icon = Icons.Filled.FolderOpen,
                         title = strings.carLogoFolder,

@@ -11,6 +11,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
@@ -23,6 +24,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +43,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -72,11 +75,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -714,6 +723,8 @@ private fun YoutubePanel(
     val strings = LocalStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<YoutubeResult>>(emptyList()) }
@@ -722,6 +733,16 @@ private fun YoutubePanel(
     var showList by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<YoutubeResult?>(null) }
     var playerError by remember { mutableStateOf<Int?>(null) }
+    var playerWebView by remember { mutableStateOf<WebView?>(null) }
+    val view = LocalView.current
+
+    /** Closes the soft keyboard even on Samsung, which ignores the Compose hints. */
+    fun hideKeyboard() {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(view.windowToken, 0)
+    }
 
     fun openInApp() {
         val video = selected
@@ -775,74 +796,119 @@ private fun YoutubePanel(
         }
     }
 
+    fun submitSearch() {
+        hideKeyboard()
+        playerWebView?.requestFocus()
+        runSearch()
+    }
+
     Box(modifier = modifier.fillMaxSize().background(Cvs.Black)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top strip: search + Ara + Liste + Uygulamada Aç + Kapat.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Cvs.EmeraldDark)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    placeholder = {
-                        Text(
-                            text = strings.searchYoutube,
-                            color = Cvs.TextDim,
-                            fontSize = 12.sp,
-                            maxLines = 1
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = null,
-                            tint = Cvs.Mint,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { runSearch() }),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Cvs.White,
-                        unfocusedTextColor = Cvs.White,
-                        focusedContainerColor = Cvs.GlossyBlack,
-                        unfocusedContainerColor = Cvs.GlossyBlack,
-                        focusedBorderColor = Cvs.Mint,
-                        unfocusedBorderColor = Cvs.Mint.copy(alpha = 0.45f),
-                        cursorColor = Cvs.Mint,
-                        focusedPlaceholderColor = Cvs.TextDim,
-                        unfocusedPlaceholderColor = Cvs.TextDim
+            // Top area: compact search row + compact action row.
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Row 1: search field + clear button.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .background(Color(0xFF06261C))
+                        .border(1.dp, Color(0xFF7FFFD4)),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(horizontal = 10.dp)
+                            .onFocusChanged { state ->
+                                if (state.isFocused) playerWebView?.clearFocus()
+                            },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = Color.White,
+                            fontSize = 15.sp
+                        ),
+                        cursorBrush = SolidColor(Color.White),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (query.isEmpty()) {
+                                    Text(
+                                        text = strings.searchYoutube,
+                                        color = Color(0xFFB8E6D8),
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
                     )
-                )
-                WebSmallButton(
-                    icon = Icons.Filled.Search,
-                    label = strings.search,
-                    onClick = { runSearch() }
-                )
-                WebSmallButton(
-                    icon = Icons.Filled.QueueMusic,
-                    label = strings.youtubeList,
-                    onClick = { if (selected != null) showList = true }
-                )
-                WebSmallButton(
-                    icon = Icons.Filled.OpenInNew,
-                    label = strings.openInApp,
-                    onClick = { openInApp() },
-                    highlight = playerError != null
-                )
-                WebSmallButton(
-                    icon = Icons.Filled.Close,
-                    label = strings.close,
-                    onClick = onClose
-                )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(38.dp)
+                            .clickable {
+                                query = ""
+                                hideKeyboard()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "✕",
+                            color = Color(0xFF7FFFD4),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                // Row 2: Ara / Liste / Uyg. / Kapat.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WebSmallButton(
+                        icon = Icons.Filled.Search,
+                        label = strings.search,
+                        onClick = { submitSearch() },
+                        horizontalPadding = 10.dp
+                    )
+                    WebSmallButton(
+                        icon = Icons.Filled.QueueMusic,
+                        label = strings.youtubeList,
+                        onClick = {
+                            hideKeyboard()
+                            if (selected != null) showList = true
+                        }
+                    )
+                    WebSmallButton(
+                        icon = Icons.Filled.OpenInNew,
+                        label = strings.youtubeAppShort,
+                        onClick = {
+                            hideKeyboard()
+                            openInApp()
+                        },
+                        highlight = playerError != null
+                    )
+                    WebSmallButton(
+                        icon = Icons.Filled.Close,
+                        label = strings.close,
+                        onClick = {
+                            hideKeyboard()
+                            onClose()
+                        }
+                    )
+                }
             }
 
             playerError?.let { code ->
@@ -858,12 +924,20 @@ private fun YoutubePanel(
                 )
             }
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { hideKeyboard() })
+                    }
+            ) {
                 val video = selected
                 if (video != null && !showList) {
                     YoutubeWebPlayer(
                         videoId = video.videoId,
                         onError = { playerError = it },
+                        onReady = { playerWebView = it },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -877,6 +951,7 @@ private fun YoutubePanel(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
+                                            hideKeyboard()
                                             selected = item
                                             playerError = null
                                             showList = false
@@ -943,6 +1018,7 @@ private fun YoutubePanel(
 private fun YoutubeWebPlayer(
     videoId: String,
     onError: (Int) -> Unit,
+    onReady: (WebView?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1023,7 +1099,9 @@ private fun YoutubeWebPlayer(
     }
 
     DisposableEffect(webView) {
+        onReady(webView)
         onDispose {
+            onReady(null)
             runCatching { fullscreen.hide() }
             runCatching { webView.stopLoading() }
             runCatching { webView.destroy() }
@@ -1220,7 +1298,8 @@ private fun WebSmallButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
-    highlight: Boolean = false
+    highlight: Boolean = false,
+    horizontalPadding: Dp = 8.dp
 ) {
     Row(
         modifier = Modifier
@@ -1230,7 +1309,7 @@ private fun WebSmallButton(
                 else Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.74f), Color.Black.copy(alpha = 0.74f)))
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = horizontalPadding, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
