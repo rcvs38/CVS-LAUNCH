@@ -22,10 +22,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -93,6 +98,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.IconButton
 
 enum class Screen { Home, Settings, Bluetooth, Contacts, AdminLogin, AdminPanel }
 
@@ -690,7 +697,7 @@ fun CVSApp(activity: MainActivity) {
 
             // Onboarding Overlay
             if (showOnboarding) {
-                OnboardingCard(
+                OnboardingDialog(
                     onDismiss = {
                         prefs.onboardingShown = true
                         showOnboarding = false
@@ -744,9 +751,9 @@ fun CVSApp(activity: MainActivity) {
     }
 }
 
-// Onboarding Card - shown once on first launch
+// Onboarding Dialog - shown once on first launch
 @Composable
-fun OnboardingCard(
+fun OnboardingDialog(
     onDismiss: () -> Unit,
     onLocationPermission: () -> Unit,
     onMultiWindowSettings: () -> Unit,
@@ -755,50 +762,77 @@ fun OnboardingCard(
     naviSelected: Boolean,
     strings: Strings
 ) {
+    val scrollState = rememberScrollState()
+
+    // Handle back press to dismiss
+    BackHandler(enabled = true) {
+        onDismiss()
+    }
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        // Dimmed background
+        // Dimmed background - click outside to dismiss
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.6f))
-                .clickable(onClick = { /* prevent dismissal by background tap */ })
+                .clickable(onClick = onDismiss)
         )
 
         Card(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
                 .padding(16.dp)
-                .glossySurface(corner = 22.dp),
+                .glossySurface(corner = 22.dp)
+                .heightIn(min = 0.dp, max = 600.dp), // Constrain max height for landscape
             colors = androidx.compose.material3.CardDefaults.cardColors(
                 containerColor = Cvs.EmeraldDark.copy(alpha = 0.98f)
             )
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Title
+                // Title row with close button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        tint = Cvs.Mint,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = strings.onboardingTitle,
-                        color = Cvs.White,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 18.sp,
-                        letterSpacing = 0.5.sp
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = Cvs.Mint,
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = strings.onboardingTitle,
+                            color = Cvs.White,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 18.sp,
+                            letterSpacing = 0.5.sp
+                        )
+                    }
+                    // Close button (✕)
+                    androidx.compose.material3.IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.padding(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = strings.close,
+                            tint = Cvs.TextDim,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
 
                 Text(
@@ -808,49 +842,57 @@ fun OnboardingCard(
                     lineHeight = 18.sp
                 )
 
-                // 1. Location Permission
-                OnboardingRow(
-                    icon = Icons.Filled.LocationOn,
-                    title = strings.onboardingLocation,
-                    description = strings.onboardingLocationDesc,
-                    done = locationDone,
-                    buttonText = strings.onboardingLocationButton,
-                    onButtonClick = onLocationPermission,
-                    buttonEnabled = !locationDone
-                )
+                // Scrollable content area - fill remaining space
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .verticalScroll(scrollState),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // 1. Location Permission
+                    OnboardingRow(
+                        icon = Icons.Filled.LocationOn,
+                        title = strings.onboardingLocation,
+                        description = strings.onboardingLocationDesc,
+                        done = locationDone,
+                        buttonText = strings.onboardingLocationButton,
+                        onButtonClick = onLocationPermission,
+                        buttonEnabled = !locationDone
+                    )
 
-                // 2. Multi-window Settings
-                OnboardingRow(
-                    icon = Icons.Filled.Settings,
-                    title = strings.onboardingMultiWindow,
-                    description = strings.onboardingMultiWindowDesc,
-                    done = false, // Can't detect if user actually enabled it
-                    buttonText = strings.onboardingMultiWindowButton,
-                    onButtonClick = onMultiWindowSettings,
-                    buttonEnabled = true
-                )
+                    // 2. Multi-window Settings
+                    OnboardingRow(
+                        icon = Icons.Filled.Settings,
+                        title = strings.onboardingMultiWindow,
+                        description = strings.onboardingMultiWindowDesc,
+                        done = false, // Can't detect if user actually enabled it
+                        buttonText = strings.onboardingMultiWindowButton,
+                        onButtonClick = onMultiWindowSettings,
+                        buttonEnabled = true
+                    )
 
-                // 3. Navigation App Selection
-                OnboardingRow(
-                    icon = Icons.Filled.Navigation,
-                    title = strings.onboardingNavi,
-                    description = strings.onboardingNaviDesc,
-                    done = naviSelected,
-                    buttonText = strings.onboardingNaviButton,
-                    onButtonClick = onNaviSelect,
-                    buttonEnabled = true
-                )
+                    // 3. Navigation App Selection
+                    OnboardingRow(
+                        icon = Icons.Filled.Navigation,
+                        title = strings.onboardingNavi,
+                        description = strings.onboardingNaviDesc,
+                        done = naviSelected,
+                        buttonText = strings.onboardingNaviButton,
+                        onButtonClick = onNaviSelect,
+                        buttonEnabled = true
+                    )
 
-                Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(8.dp))
+                }
 
-                // Buttons: "Bir daha gösterme" / "Tamam"
+                // Buttons: "Bir daha gösterme" / "Tamam" - pinned at bottom, outside scroll
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     TextButton(
                         onClick = onDismiss,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth(0.5f)
                     ) {
                         Text(
                             text = strings.onboardingDontShowAgain,
@@ -863,7 +905,7 @@ fun OnboardingCard(
                         text = strings.onboardingDone,
                         onClick = onDismiss,
                         accent = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth(0.5f)
                     )
                 }
             }
