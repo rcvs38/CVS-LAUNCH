@@ -3,6 +3,7 @@ package com.cvs.launch.ui.components
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,8 +50,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
+import android.os.Build
+import android.app.ActivityOptions
+import androidx.compose.material3.Switch
 import com.cvs.launch.core.LaunchableApp
 import com.cvs.launch.data.AllAppsRepository
+import com.cvs.launch.data.AppPrefs
 import com.cvs.launch.i18n.LocalStrings
 import com.cvs.launch.ui.theme.Cvs
 import com.cvs.launch.ui.theme.glossySurface
@@ -500,4 +505,335 @@ private fun AllAppRow(
             }
         }
     }
+}
+
+/**
+ * Navigation App Picker Dialog with "Open in Side Screen" toggle.
+ * When enabled (default), launches selected navigation app in split-screen/adjacent mode on API 24+.
+ * When disabled, launches normally in fullscreen.
+ */
+@Composable
+fun NavigationAppPickerDialog(
+    title: String,
+    apps: List<LaunchableApp>,
+    onDismiss: () -> Unit,
+    onPick: (LaunchableApp) -> Unit,
+    internalTools: List<AllAppsRepository.InternalTool> = emptyList()
+) {
+    val strings = LocalStrings.current
+    val context = LocalContext.current
+    val prefs = remember { AppPrefs.get(context) }
+    var openInSideScreen by remember { mutableStateOf(prefs.navigationOpenAdjacent) }
+    var query by remember { mutableStateOf("") }
+    var selectedTab by remember { mutableStateOf(0) } // 0 = Favorites+Tools, 1 = All Apps
+
+    // Load favorites for navi category
+    val favoritePackages by remember { mutableStateOf(AllAppsRepository.getFavorites(context, AllAppsRepository.FavoriteCategory.NAVI)) }
+    val favoriteApps = remember(favoritePackages) {
+        apps.filter { it.packageName in favoritePackages }
+            .sortedBy { favoritePackages.indexOf(it.packageName) }
+    }
+
+    val filteredAllApps = remember(query, apps) {
+        if (query.isBlank()) apps
+        else apps.filter {
+            it.label.lowercase().contains(query.lowercase()) ||
+                it.packageName.lowercase().contains(query.lowercase())
+        }
+    }
+
+    val showFavoritesTab = (favoriteApps.isNotEmpty() || internalTools.isNotEmpty())
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.9f)
+                .glossySurface(corner = 22.dp)
+                .padding(14.dp)
+        ) {
+            // Header with title and close
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title.uppercase(),
+                    color = Cvs.Mint,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 16.sp,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                CircleIconButton(Icons.Filled.Close, strings.close, 34, onDismiss)
+            }
+            Spacer(Modifier.height(8.dp))
+
+            // "Yan Ekranda Aç" toggle switch
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glossySurface(corner = 12.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        strings.openInSideScreen,
+                        color = Cvs.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        strings.openInSideScreenHint,
+                        color = Cvs.TextDim,
+                        fontSize = 10.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Switch(
+                    checked = openInSideScreen,
+                    onCheckedChange = { newValue ->
+                        openInSideScreen = newValue
+                        prefs.navigationOpenAdjacent = newValue
+                    },
+                    colors = androidx.compose.material3.SwitchDefaults.colors(
+                        checkedThumbColor = Cvs.Mint,
+                        checkedTrackColor = Cvs.EmeraldLight.copy(alpha = 0.3f),
+                        uncheckedThumbColor = Cvs.TextDim,
+                        uncheckedTrackColor = Cvs.TextDim.copy(alpha = 0.3f)
+                    )
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+
+            // Search field
+            CvsTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = strings.searchApps,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+
+            // Tab row (Favorites+Tools / All Apps)
+            if (showFavoritesTab) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Favorites + Tools Tab
+                    TabButton(
+                        text = strings.favorites,
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        modifier = Modifier.weight(1f)
+                    )
+                    // All Apps Tab
+                    TabButton(
+                        text = strings.allApps,
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+
+            // Content based on selected tab
+            if (selectedTab == 0 && showFavoritesTab) {
+                // FAVORITES + INTERNAL TOOLS SECTION
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Internal Tools (if any)
+                    if (internalTools.isNotEmpty()) {
+                        SectionHeader(strings.internalTools)
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(internalTools, key = { it.id }) { tool ->
+                                InternalToolRow(
+                                    tool = tool,
+                                    onClick = {
+                                        // Launch internal tool intent
+                                        runCatching { context.startActivity(tool.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                        onDismiss()
+                                    }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+
+                    // Favorite Apps
+                    if (favoriteApps.isNotEmpty()) {
+                        SectionHeader(strings.favorites)
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(favoriteApps, key = { it.packageName }) { app ->
+                                NavigationAppRow(
+                                    app = app,
+                                    openInSideScreen = openInSideScreen,
+                                    onLaunch = { onPick(app) },
+                                    onToggleFavorite = {
+                                        val nowFav = AllAppsRepository.toggleFavorite(context, AllAppsRepository.FavoriteCategory.NAVI, app.packageName)
+                                    },
+                                    onDismiss = onDismiss
+                                )
+                            }
+                        }
+                    } else if (internalTools.isEmpty()) {
+                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Filled.Star, null, tint = Cvs.TextDim, modifier = Modifier.size(48.dp))
+                                Spacer(Modifier.height(8.dp))
+                                Text(strings.noLaunchableApps, color = Cvs.TextDim, fontSize = 13.sp)
+                                Spacer(Modifier.height(4.dp))
+                                Text(strings.longPressToPin, color = Cvs.TextDim, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            } else {
+                // ALL APPS SECTION
+                if (filteredAllApps.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Text(strings.noLaunchableApps, color = Cvs.TextDim, fontSize = 13.sp)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredAllApps, key = { it.packageName }) { app ->
+                            val isFav = app.packageName in favoritePackages
+                            NavigationAppRow(
+                                app = app,
+                                openInSideScreen = openInSideScreen,
+                                onLaunch = { onPick(app) },
+                                onToggleFavorite = {
+                                    val nowFav = AllAppsRepository.toggleFavorite(context, AllAppsRepository.FavoriteCategory.NAVI, app.packageName)
+                                },
+                                onDismiss = onDismiss
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            InfoText(strings.openInSplit + " · " + strings.openFullscreen + " · " + strings.longPressToPin)
+        }
+    }
+}
+
+@Composable
+private fun NavigationAppRow(
+    app: LaunchableApp,
+    openInSideScreen: Boolean,
+    onLaunch: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val strings = LocalStrings.current
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glossySurface(corner = 12.dp)
+            .clickable(onClick = {
+                // Launch with adjacent/split-screen if enabled and API >= 24
+                if (openInSideScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    val pm = context.packageManager
+                    val launchIntent = pm.getLaunchIntentForPackage(app.packageName)
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or
+                            Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                        )
+                        val options = ActivityOptions.makeBasic()
+                        val launched = runCatching {
+                            context.startActivity(launchIntent, options.toBundle())
+                            true
+                        }.getOrElse {
+                            // Fallback: try without options bundle
+                            runCatching {
+                                context.startActivity(launchIntent)
+                                true
+                            }.getOrElse {
+                                // Final fallback: fullscreen launch
+                                val fallbackIntent = pm.getLaunchIntentForPackage(app.packageName)
+                                    ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                if (fallbackIntent != null) {
+                                    context.startActivity(fallbackIntent)
+                                    true
+                                } else false
+                            }
+                        }
+                        if (launched) {
+                            onDismiss()
+                        } else {
+                            // Show brief hint that side-by-side not supported
+                            android.widget.Toast.makeText(context, strings.sideScreenNotSupported, android.widget.Toast.LENGTH_SHORT).show()
+                            // Still launch in fullscreen as final fallback
+                            val fallbackIntent = pm.getLaunchIntentForPackage(app.packageName)
+                                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            if (fallbackIntent != null) {
+                                context.startActivity(fallbackIntent)
+                            }
+                        }
+                    }
+                } else {
+                    // Normal fullscreen launch
+                    onLaunch()
+                }
+            })
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AppIcon(app.packageName, 36.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                app.label,
+                color = Cvs.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                app.packageName,
+                color = Cvs.TextDim,
+                fontSize = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        // Favorite toggle
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (app.packageName in AllAppsRepository.getFavorites(context, AllAppsRepository.FavoriteCategory.NAVI))
+                    Brush.verticalGradient(listOf(Cvs.Amber, Cvs.AmberDeep))
+                else Cvs.ButtonBrushDark)
+                .clickable(onClick = onToggleFavorite),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (app.packageName in AllAppsRepository.getFavorites(context, AllAppsRepository.FavoriteCategory.NAVI))
+                    Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = if (app.packageName in AllAppsRepository.getFavorites(context, AllAppsRepository.FavoriteCategory.NAVI)) "Unpin" else "Pin",
+                tint = if (app.packageName in AllAppsRepository.getFavorites(context, AllAppsRepository.FavoriteCategory.NAVI)) Cvs.White else Cvs.Mint,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
 }

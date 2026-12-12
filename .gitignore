@@ -41,6 +41,9 @@ car_logo_default.png
 car_logo_button.png
 app/src/main/res/drawable/car_logo_button.png
 preview*.png
+
+# Generated launcher icons embed the official car logo - keep out of the public repo
+ic_launcher*.png
 !/gradle/wrapper/gradle-wrapper.jar
 !/**/src/main/**/build.gradle.kts
 

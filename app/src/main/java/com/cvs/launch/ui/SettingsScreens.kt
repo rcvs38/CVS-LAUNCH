@@ -7,6 +7,9 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -218,6 +221,58 @@ fun SettingsScreen(
                 checked = autoCarHotspot,
                 onCheckedChange = { AppPrefs.get(context).autoCarHotspot = it }
             )
+            // Multi-Window button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glossySurface(corner = 12.dp)
+                    .clickable(onClick = {
+                        val isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+                        val intent = if (isSamsung) {
+                            // Samsung: try Advanced Features / Labs screen
+                            Intent("com.android.settings.ADVANCED_FEATURES_SETTINGS")
+                                .setPackage("com.android.settings")
+                        } else {
+                            // Generic: open system settings
+                            Intent(Settings.ACTION_SETTINGS)
+                        }
+                        // Verify the intent can be resolved before launching
+                        if (context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null) {
+                            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } else {
+                            // Fallback to generic settings
+                            val fallback = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(fallback)
+                        }
+                    })
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brush.linearGradient(listOf(Cvs.EmeraldLight, Cvs.EmeraldDark))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Settings, null, tint = Cvs.Mint, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(strings.multiWindow, color = Cvs.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (Build.MANUFACTURER.equals("samsung", ignoreCase = true))
+                            strings.multiWindowHint
+                        else
+                            strings.multiWindowHintGeneric,
+                        color = Cvs.TextDim,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text("›", color = Cvs.Mint, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
             InfoText(strings.defaultLauncherHint)
             Column {
                 Text(strings.permissions, color = Cvs.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

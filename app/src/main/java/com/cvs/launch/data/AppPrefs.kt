@@ -49,6 +49,10 @@ class AppPrefs private constructor(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_CAR_HOTSPOT, false)
         set(value) = sp.edit().putBoolean(KEY_AUTO_CAR_HOTSPOT, value).apply()
 
+    var navigationOpenAdjacent: Boolean
+        get() = sp.getBoolean(KEY_NAVIGATION_OPEN_ADJACENT, true)
+        set(value) = sp.edit().putBoolean(KEY_NAVIGATION_OPEN_ADJACENT, value).apply()
+
     var lastSpeedKmh: Int
         get() = sp.getInt(KEY_LAST_SPEED, 0)
         set(value) = sp.edit().putInt(KEY_LAST_SPEED, value).apply()
@@ -160,6 +164,7 @@ class AppPrefs private constructor(context: Context) {
         private const val KEY_LAST_UPDATE_CHECK = "last_update_check"
         private const val KEY_LAST_SPEED = "last_speed"
         private const val KEY_AUTO_CAR_HOTSPOT = "auto_car_hotspot"
+        private const val KEY_NAVIGATION_OPEN_ADJACENT = "navigation_open_adjacent"
         private const val KEY_FAV_RADIO = "fav_radio"
         private const val KEY_FAV_NAVI = "fav_navi"
         private const val KEY_FAV_MUSIC = "fav_music"

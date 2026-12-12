@@ -114,6 +114,15 @@ class Strings(val lang: Lang) {
     val denied = pick("Verilmedi", "Nicht erteilt")
     val grant = pick("İzin Ver", "Erlauben")
     val permissionsMissing = pick("Bazı izinler eksik", "Einige Berechtigungen fehlen")
+    val multiWindow = pick("Çoklu Pencere", "Multi-Window")
+    val multiWindowHint = pick(
+        "Gelişmiş özellikler → Laboratuvar → Tüm uygulamalar için çoklu pencere",
+        "Erweiterte Funktionen → Labs → Multi-Window für alle Apps"
+    )
+    val multiWindowHintGeneric = pick(
+        "Sistemin kendi bölünmüş ekran menüsünü açar.",
+        "Öffnet das systemeigene Split-Screen-Menü."
+    )
     val admin = pick("Yönetici (Admin)", "Administrator")
     val adminHint = pick("Şifre korumalı yönetim paneli", "Passwortgeschütztes Verwaltungspanel")
     val about = pick("Hakkında", "Info")
@@ -308,6 +317,15 @@ class Strings(val lang: Lang) {
     val naviAppPickerTitle = pick("Navigasyon Uygulaması Seç", "Navigations-App wählen")
     val naviAppPickerSubtitle = pick("Hedefe gitmek için bir navigasyon uygulaması seçin", "Wählen Sie eine Navigations-App für das Ziel")
     val allAppsOption = pick("Tüm Uygulamalardan Seç", "Aus allen Apps wählen")
+    val openInSideScreen = pick("Yan Ekranda Aç", "Im Nebeneinander öffnen")
+    val openInSideScreenHint = pick(
+        "Seçilen navigasyonu yan pencerede (split-screen) başlat. Cihaz desteklemiyorsa tam ekran açılır.",
+        "Startet die gewählte Navigation im Split-Screen. Falls nicht unterstützt, wird Vollbild verwendet."
+    )
+    val sideScreenNotSupported = pick(
+        "Cihaz yan pencereyi desteklemiyor; tam ekran açıldı.",
+        "Gerät unterstützt kein Nebeneinander; Vollbild geöffnet."
+    )
 
     // Return to Phone
     val returnToPhone = pick("Telefona Dön", "Zum Telefon")

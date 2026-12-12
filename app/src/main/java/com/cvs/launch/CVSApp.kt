@@ -45,6 +45,7 @@ import com.cvs.launch.ui.LauncherScreen
 import com.cvs.launch.ui.SettingsScreen
 import com.cvs.launch.ui.components.AppPickerDialog
 import com.cvs.launch.ui.components.CvsBackground
+import com.cvs.launch.ui.components.NavigationAppPickerDialog
 import com.cvs.launch.ui.theme.CvsTheme
 import com.cvs.launch.util.HomeRole
 import com.cvs.launch.util.OverlayPermission
@@ -144,12 +145,30 @@ fun CVSApp(activity: MainActivity) {
     }
 
     val onMenu: (MenuTarget) -> Unit = { target ->
-        if (target == MenuTarget.APPS || target == MenuTarget.MUSIC) {
-            openFinder(target)
-        } else {
-            val launched = AppLauncher.launchTarget(context, target, split = false)
-            if (!launched) {
+        when (target) {
+            MenuTarget.NAVI -> {
+                // Always open NavigationAppPickerDialog for navigation
+                val cat = categoryFor(target)
+                picker = PickerRequest(
+                    title = strings.naviAppPickerTitle,
+                    apps = AppLauncher.appsForTarget(context, target),
+                    onPick = { app, _ ->
+                        val launched = AppLauncher.launchPackage(context, app.packageName, split = false)
+                        if (!launched) toast(strings.noAppFound)
+                        picker = null
+                    },
+                    category = cat,
+                    internalTools = internalToolsFor(target)
+                )
+            }
+            MenuTarget.APPS, MenuTarget.MUSIC -> {
                 openFinder(target)
+            }
+            else -> {
+                val launched = AppLauncher.launchTarget(context, target, split = false)
+                if (!launched) {
+                    openFinder(target)
+                }
             }
         }
     }
@@ -551,14 +570,24 @@ fun CVSApp(activity: MainActivity) {
                 }
 
                 picker?.let { request ->
-                    AppPickerDialog(
-                        title = request.title,
-                        apps = request.apps,
-                        onDismiss = { picker = null },
-                        onPick = { app, split -> request.onPick(app, split) },
-                        category = request.category,
-                        internalTools = request.internalTools
-                    )
+                    if (request.category == AllAppsRepository.FavoriteCategory.NAVI) {
+                        NavigationAppPickerDialog(
+                            title = request.title,
+                            apps = request.apps,
+                            onDismiss = { picker = null },
+                            onPick = { app -> request.onPick(app, false) },
+                            internalTools = request.internalTools
+                        )
+                    } else {
+                        AppPickerDialog(
+                            title = request.title,
+                            apps = request.apps,
+                            onDismiss = { picker = null },
+                            onPick = { app, split -> request.onPick(app, split) },
+                            category = request.category,
+                            internalTools = request.internalTools
+                        )
+                    }
                 }
             }
         }
