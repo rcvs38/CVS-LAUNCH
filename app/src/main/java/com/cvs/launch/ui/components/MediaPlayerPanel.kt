@@ -6,10 +6,18 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.net.http.SslError
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -33,6 +41,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MusicNote
@@ -40,16 +50,25 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +79,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -70,7 +90,14 @@ import com.cvs.launch.i18n.LocalStrings
 import com.cvs.launch.ui.theme.Cvs
 import com.cvs.launch.ui.theme.glossySurface
 import com.cvs.launch.util.Format
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONTokener
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
 
 /**
  * Centre square: plays audio and video chosen from the phone or a USB stick.
@@ -89,6 +116,16 @@ fun MediaPlayerPanel(
             controller.refreshPosition()
             delay(250L)
         }
+    }
+
+    // YouTube replaces the whole centre square: local media/logo layers are
+    // removed from the Compose tree instead of being drawn under the player.
+    if (controller.youtubeOpen) {
+        YoutubePanel(
+            onClose = { controller.closeYouTube() },
+            modifier = modifier
+        )
+        return
     }
 
     val webUrl = controller.webUrl
@@ -116,12 +153,14 @@ fun MediaPlayerPanel(
         if (controller.isVideo) {
             VideoSurface(controller, Modifier.fillMaxSize())
         } else {
+            // Idle: prominent logo. Local audio playing: dimmed. Video and the
+            // YouTube WebView never reach this branch, so the logo is hidden.
             CarLogoArtwork(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(12.dp),
+                    .padding(2.dp),
                 contentScale = ContentScale.Fit,
-                alpha = if (controller.isPlaying) 0.45f else 0.88f
+                alpha = if (controller.isPlaying) 0.45f else 0.92f
             )
         }
 
@@ -159,26 +198,18 @@ fun MediaPlayerPanel(
                 SourceTag(current.source)
             }
         } else if (controller.items.isEmpty()) {
-            Column(
+            // Single line in the bottom corner instead of covering the logo.
+            Text(
+                text = strings.noMediaSelected,
+                color = Cvs.MintDim,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(bottom = 72.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = strings.noMediaSelected,
-                    color = Cvs.MintDim,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = strings.centerMediaHint,
-                    color = Cvs.TextDim.copy(alpha = 0.8f),
-                    fontSize = 10.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp, end = 14.dp, bottom = 100.dp)
+            )
         }
 
         // 3. Playlist overlay.
@@ -465,8 +496,9 @@ private fun VideoSurface(controller: MediaPlaybackController, modifier: Modifier
 }
 
 /**
- * In-app WebView (YouTube). Two tiny controls only: close and hand the page
- * over to its native app. Full-screen video is supported via WebChromeClient.
+ * In-app WebView (YouTube). Local search bar, close / open-in-app controls and
+ * full-screen video via WebChromeClient. YouTube links stay inside the WebView;
+ * cookies (including third-party) are enabled for sign-in and playback.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -479,6 +511,14 @@ private fun WebContent(
     val strings = LocalStrings.current
     val context = LocalContext.current
     val fullscreen = remember(context) { WebFullscreenHost(context.findActivity()) }
+    var searchText by remember { mutableStateOf("") }
+
+    fun loadSearch(webView: WebView) {
+        val query = searchText.trim()
+        if (query.isNotEmpty()) {
+            webView.loadUrl("https://m.youtube.com/results?search_query=${Uri.encode(query)}")
+        }
+    }
 
     val webView = remember(url) {
         WebView(context).apply {
@@ -486,7 +526,57 @@ private fun WebContent(
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
             settings.loadsImagesAutomatically = true
-            webViewClient = WebViewClient()
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            // Use the installed (up-to-date) WebView/Chrome build but present
+            // it as regular mobile Chrome rather than the "wv" WebView agent.
+            val defaultAgent = settings.userAgentString
+            if (!defaultAgent.isNullOrBlank()) {
+                settings.userAgentString = defaultAgent.replace("; wv", "")
+            }
+
+            val cookieManager = CookieManager.getInstance()
+            cookieManager.setAcceptCookie(true)
+            cookieManager.setAcceptThirdPartyCookies(this, true)
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    val target = request.url ?: return false
+                    val scheme = target.scheme?.lowercase()
+                    // Keep every web page (YouTube, youtu.be, googlevideo and
+                    // any linked page) inside this WebView.
+                    if (scheme == "http" || scheme == "https") return false
+                    // Hand app-specific schemes (intent://, market://) over.
+                    return runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, target)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }.isSuccess
+                }
+
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: WebResourceError
+                ) {
+                    if (request.isForMainFrame) {
+                        Toast.makeText(context, strings.webLoadError, Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                override fun onReceivedSslError(
+                    view: WebView,
+                    handler: SslErrorHandler,
+                    error: SslError
+                ) {
+                    // Never bypass certificate errors.
+                    handler.cancel()
+                    Toast.makeText(context, strings.webSslError, Toast.LENGTH_SHORT).show()
+                }
+            }
             webChromeClient = object : WebChromeClient() {
                 override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                     if (view == null || callback == null) return
@@ -536,38 +626,623 @@ private fun WebContent(
     }
 
     Box(modifier = modifier.fillMaxSize().background(Cvs.Black)) {
-        AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            WebSmallButton(Icons.Filled.Close, strings.close, onClose)
-            WebSmallButton(Icons.Filled.OpenInNew, strings.openInApp, ::openInApp)
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Local YouTube search bar (no page navigation needed).
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Cvs.EmeraldDark)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = strings.searchYoutube,
+                            color = Cvs.TextDim,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = Cvs.Mint,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { loadSearch(webView) }),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Cvs.White,
+                        unfocusedTextColor = Cvs.White,
+                        focusedContainerColor = Cvs.GlossyBlack,
+                        unfocusedContainerColor = Cvs.GlossyBlack,
+                        focusedBorderColor = Cvs.Mint,
+                        unfocusedBorderColor = Cvs.Mint.copy(alpha = 0.45f),
+                        cursorColor = Cvs.Mint,
+                        focusedPlaceholderColor = Cvs.TextDim,
+                        unfocusedPlaceholderColor = Cvs.TextDim
+                    )
+                )
+                WebSmallButton(
+                    icon = Icons.Filled.Search,
+                    label = strings.search,
+                    onClick = { loadSearch(webView) }
+                )
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    WebSmallButton(Icons.Filled.Close, strings.close, onClose)
+                    WebSmallButton(Icons.Filled.OpenInNew, strings.openInApp, ::openInApp)
+                }
+            }
         }
     }
 }
+
+private data class YoutubeResult(
+    val videoId: String,
+    val title: String,
+    val channel: String
+)
+
+/**
+ * Centre-square YouTube experience: local search (no API key), clickable
+ * result list and a native iframe player. The WebView is hosted in its own
+ * area, nothing is overlayed on the video, and it is destroyed on exit.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun YoutubePanel(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<YoutubeResult>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var searched by remember { mutableStateOf(false) }
+    var showList by remember { mutableStateOf(true) }
+    var selected by remember { mutableStateOf<YoutubeResult?>(null) }
+    var playerError by remember { mutableStateOf<Int?>(null) }
+
+    fun openInApp() {
+        val video = selected
+        var launched = false
+        if (video != null) {
+            launched = runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:${video.videoId}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.isSuccess
+        }
+        if (!launched) {
+            val appIntent = context.packageManager
+                .getLaunchIntentForPackage("com.google.android.youtube")
+            if (appIntent != null) {
+                launched = runCatching {
+                    context.startActivity(appIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.isSuccess
+            }
+        }
+        if (!launched) {
+            val fallback = if (video != null) {
+                "https://www.youtube.com/watch?v=${video.videoId}"
+            } else {
+                "https://www.youtube.com"
+            }
+            launched = runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(fallback))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.isSuccess
+        }
+        if (!launched) {
+            Toast.makeText(context, strings.noAppFound, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun runSearch() {
+        val text = query.trim()
+        if (text.isEmpty() || loading) return
+        loading = true
+        playerError = null
+        showList = true
+        scope.launch {
+            val found = runCatching { searchYoutube(text) }.getOrElse { emptyList() }
+            results = found
+            loading = false
+            searched = true
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(Cvs.Black)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top strip: search + Ara + Liste + Uygulamada Aç + Kapat.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Cvs.EmeraldDark)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = strings.searchYoutube,
+                            color = Cvs.TextDim,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = Cvs.Mint,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { runSearch() }),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Cvs.White,
+                        unfocusedTextColor = Cvs.White,
+                        focusedContainerColor = Cvs.GlossyBlack,
+                        unfocusedContainerColor = Cvs.GlossyBlack,
+                        focusedBorderColor = Cvs.Mint,
+                        unfocusedBorderColor = Cvs.Mint.copy(alpha = 0.45f),
+                        cursorColor = Cvs.Mint,
+                        focusedPlaceholderColor = Cvs.TextDim,
+                        unfocusedPlaceholderColor = Cvs.TextDim
+                    )
+                )
+                WebSmallButton(
+                    icon = Icons.Filled.Search,
+                    label = strings.search,
+                    onClick = { runSearch() }
+                )
+                WebSmallButton(
+                    icon = Icons.Filled.QueueMusic,
+                    label = strings.youtubeList,
+                    onClick = { if (selected != null) showList = true }
+                )
+                WebSmallButton(
+                    icon = Icons.Filled.OpenInNew,
+                    label = strings.openInApp,
+                    onClick = { openInApp() },
+                    highlight = playerError != null
+                )
+                WebSmallButton(
+                    icon = Icons.Filled.Close,
+                    label = strings.close,
+                    onClick = onClose
+                )
+            }
+
+            playerError?.let { code ->
+                Text(
+                    text = "${strings.error}: $code",
+                    color = Cvs.Black,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Cvs.Amber)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                val video = selected
+                if (video != null && !showList) {
+                    YoutubeWebPlayer(
+                        videoId = video.videoId,
+                        onError = { playerError = it },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    when {
+                        loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Cvs.Mint, strokeWidth = 2.dp)
+                        }
+                        results.isNotEmpty() -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                            itemsIndexed(results) { _, item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selected = item
+                                            playerError = null
+                                            showList = false
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(Cvs.Mint.copy(alpha = 0.18f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.PlayArrow,
+                                            contentDescription = null,
+                                            tint = Cvs.Mint,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.title,
+                                            color = Cvs.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = item.channel,
+                                            color = Cvs.TextDim,
+                                            fontSize = 9.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        searched -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(text = strings.noResults, color = Cvs.TextDim, fontSize = 12.sp)
+                        }
+                        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = strings.youtubeSearchHint,
+                                color = Cvs.TextDim,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun YoutubeWebPlayer(
+    videoId: String,
+    onError: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val fullscreen = remember(context) { WebFullscreenHost(context.findActivity()) }
+    val currentOnError = rememberUpdatedState(onError)
+    val bridge = remember(videoId) {
+        CvsYtBridge { code -> currentOnError.value(code) }
+    }
+
+    val webView = remember(videoId) {
+        WebView(context).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.loadsImagesAutomatically = true
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+
+            val cookieManager = CookieManager.getInstance()
+            cookieManager.setAcceptCookie(true)
+            cookieManager.setAcceptThirdPartyCookies(this, true)
+
+            addJavascriptInterface(bridge, "CvsYT")
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    val target = request.url
+                    val scheme = target.scheme?.lowercase(Locale.ROOT).orEmpty()
+                    // Never navigate out to the YouTube app; the iframe owns playback.
+                    if (scheme == "intent" || target.toString().startsWith("vnd.youtube:")) {
+                        return true
+                    }
+                    if (scheme == "http" || scheme == "https") {
+                        val host = target.host?.lowercase(Locale.ROOT).orEmpty()
+                        val youtubeHost = host == "youtube.com" || host.endsWith(".youtube.com") ||
+                            host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") ||
+                            host == "youtu.be" || host.endsWith(".youtu.be") ||
+                            host == "googlevideo.com" || host.endsWith(".googlevideo.com") ||
+                            host == "ytimg.com" || host.endsWith(".ytimg.com")
+                        return !youtubeHost
+                    }
+                    return true
+                }
+
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: WebResourceError
+                ) {
+                    if (request.isForMainFrame) {
+                        Log.w("CVS_YT", "webError=${error.errorCode} ${error.description}")
+                    }
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    if (view == null || callback == null) return
+                    fullscreen.show(view, callback)
+                }
+
+                override fun onHideCustomView() {
+                    fullscreen.hide()
+                }
+            }
+
+            val origin = "https://" + context.packageName
+            loadDataWithBaseURL(
+                origin,
+                buildYoutubePlayerHtml(origin, videoId),
+                "text/html",
+                "utf-8",
+                null
+            )
+        }
+    }
+
+    DisposableEffect(webView) {
+        onDispose {
+            runCatching { fullscreen.hide() }
+            runCatching { webView.stopLoading() }
+            runCatching { webView.destroy() }
+        }
+    }
+
+    AndroidView(factory = { webView }, modifier = modifier.fillMaxSize())
+}
+
+/** JS -> native bridge so playback state and error codes land in logcat. */
+private class CvsYtBridge(private val onError: (Int) -> Unit) {
+    @JavascriptInterface
+    fun onStateChange(state: String) {
+        Log.i("CVS_YT", "onStateChange=$state")
+    }
+
+    @JavascriptInterface
+    fun onError(code: String) {
+        Log.e("CVS_YT", "onError=$code")
+        code.toIntOrNull()?.let(onError)
+    }
+}
+
+private fun buildYoutubePlayerHtml(origin: String, videoId: String): String = """
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; }
+  #player { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script>
+  var tag = document.createElement('script');
+  tag.src = "https://www.youtube.com/iframe_api";
+  var firstScriptTag = document.getElementsByTagName('script')[0];
+  firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+  var player;
+  function report(name, value) {
+    try {
+      if (window.CvsYT && CvsYT[name]) CvsYT[name](String(value));
+    } catch (e) {}
+  }
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('player', {
+      height: '100%',
+      width: '100%',
+      videoId: '$videoId',
+      playerVars: {
+        autoplay: 1,
+        controls: 1,
+        rel: 0,
+        playsinline: 1,
+        origin: '$origin'
+      },
+      events: {
+        onReady: function (e) { try { e.target.playVideo(); } catch (err) {} },
+        onStateChange: function (e) { report('onStateChange', e.data); },
+        onError: function (e) { report('onError', e.data); }
+      }
+    });
+  }
+</script>
+</body>
+</html>
+""".trimIndent()
+
+private suspend fun searchYoutube(query: String): List<YoutubeResult> =
+    withContext(Dispatchers.IO) {
+        val encoded = Uri.encode(query)
+        val connection = (
+            URL("https://www.youtube.com/results?search_query=$encoded&hl=en&gl=US")
+                .openConnection() as HttpURLConnection
+            ).apply {
+            connectTimeout = 15000
+            readTimeout = 15000
+            requestMethod = "GET"
+            setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+            )
+            setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+        }
+        try {
+            val html = connection.inputStream.bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+            parseYoutubeResults(html)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+private fun parseYoutubeResults(html: String): List<YoutubeResult> {
+    val normalized = normalizeYoutubeHtml(html)
+    val results = mutableListOf<YoutubeResult>()
+    val seen = mutableSetOf<String>()
+
+    val idRegex = Regex("\"videoId\"\\s*:\\s*\"([A-Za-z0-9_-]{11})\"")
+    val titleRegex = Regex(
+        "\"headline\"\\s*:\\s*\\{\\s*\"runs\"\\s*:\\s*\\[\\s*\\{\\s*\"text\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\""
+    )
+    val channelRegex = Regex(
+        "\"shortBylineText\"\\s*:\\s*\\{\\s*\"runs\"\\s*:\\s*\\[\\s*\\{\\s*\"text\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\""
+    )
+
+    fun collect(items: List<MatchResult>, titleField: Regex, channelField: Regex) {
+        items.forEachIndexed { index, match ->
+            if (results.size >= 30) return
+            val end = items.getOrNull(index + 1)?.range?.first
+                ?: minOf(normalized.length, match.range.first + 12000)
+            val chunk = normalized.substring(match.range.first, end)
+            val videoId = idRegex.find(chunk)?.groupValues?.get(1) ?: return@forEachIndexed
+            if (!seen.add(videoId)) return@forEachIndexed
+            val title = titleField.find(chunk)?.groupValues?.get(1)
+                ?.let(::decodeJsonString)
+                ?.takeIf { it.isNotBlank() }
+                ?: "YouTube · $videoId"
+            val channel = channelField.find(chunk)?.groupValues?.get(1)
+                ?.let(::decodeJsonString)
+                ?.takeIf { it.isNotBlank() }
+                ?: "YouTube"
+            results.add(YoutubeResult(videoId, title, channel))
+        }
+    }
+
+    // Current desktop/mobile layout: videoWithContextRenderer + headline.
+    val withContext = Regex("\"videoWithContextRenderer\"\\s*:\\s*\\{")
+        .findAll(normalized).toList()
+    if (withContext.isNotEmpty()) {
+        collect(withContext, titleRegex, channelRegex)
+    }
+
+    // Classic layout (and last-resort) still uses videoRenderer / title / ownerText.
+    if (results.isEmpty()) {
+        val classic = Regex("\"videoRenderer\"\\s*:\\s*\\{")
+            .findAll(normalized).toList()
+        collect(
+            classic,
+            Regex("\"title\"\\s*:\\s*\\{\\s*\"runs\"\\s*:\\s*\\[\\s*\\{\\s*\"text\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\""),
+            Regex("\"ownerText\"\\s*:\\s*\\{\\s*\"runs\"\\s*:\\s*\\[\\s*\\{\\s*\"text\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
+        )
+    }
+
+    if (results.isEmpty()) {
+        var pos = 0
+        while (results.size < 30) {
+            val match = idRegex.find(normalized, pos) ?: break
+            pos = match.range.last + 1
+            val videoId = match.groupValues[1]
+            if (seen.add(videoId)) {
+                results.add(YoutubeResult(videoId, "YouTube · $videoId", "YouTube"))
+            }
+        }
+    }
+    return results
+}
+
+/**
+ * YouTube sometimes embeds ytInitialData as a JS string literal with \xNN
+ * escapes (consent-bump pages). Decode just enough so the JSON shape is
+ * regex-parsable without pulling in an HTML/JS parser.
+ */
+private fun normalizeYoutubeHtml(html: String): String {
+    if (!html.contains("\\x22")) return html
+    return html
+        .replace("\\x22", "\"")
+        .replace("\\x7b", "{")
+        .replace("\\x7d", "}")
+        .replace("\\x5b", "[")
+        .replace("\\x5d", "]")
+        .replace("\\x3a", ":")
+        .replace("\\x2f", "/")
+        .replace("\\x3d", "=")
+        .replace("\\x3f", "?")
+        .replace("\\x26", "&")
+        .replace("\\x25", "%")
+        .replace("\\x2c", ",")
+        .replace("\\u0026", "&")
+        .replace("\\/", "/")
+}
+
+private fun decodeJsonString(raw: String): String = runCatching {
+    JSONTokener("\"$raw\"").nextValue() as String
+}.getOrDefault(raw)
 
 @Composable
 private fun WebSmallButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    highlight: Boolean = false
 ) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color.Black.copy(alpha = 0.74f))
+            .background(
+                if (highlight) Brush.verticalGradient(listOf(Cvs.Mint, Color(0xFF48DDB0)))
+                else Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.74f), Color.Black.copy(alpha = 0.74f)))
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = Cvs.Mint, modifier = Modifier.size(13.dp))
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (highlight) Cvs.Black else Cvs.Mint,
+            modifier = Modifier.size(13.dp)
+        )
         Text(
             text = label,
-            color = Cvs.White,
+            color = if (highlight) Cvs.Black else Cvs.White,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1

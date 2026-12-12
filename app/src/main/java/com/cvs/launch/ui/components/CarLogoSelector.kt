@@ -53,7 +53,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -79,9 +78,16 @@ object CarLogoChange {
     }
 }
 
+/**
+ * Explicit markers stored in [AppPrefs.carLogoUri]. They let us distinguish
+ * "nothing chosen yet" (no artwork) from an explicit "Yok" / "Varsayılan"
+ * selection (show the bundled fallback artwork).
+ */
+private const val LOGO_NONE = "none"
+private const val LOGO_DEFAULT = "default"
+
 private sealed interface LogoState {
     data object None : LogoState
-    data object Default : LogoState
     data class BitmapLogo(val bitmap: ImageBitmap) : LogoState
     data class BrandLogo(val brand: String) : LogoState
 }
@@ -103,24 +109,84 @@ private fun decodeBitmap(context: Context, uri: Uri, maxSize: Int = 900): Bitmap
     }
 }.getOrNull()
 
-private fun defaultLogoBitmap(context: Context): ImageBitmap? = runCatching {
-    val drawable = ContextCompat.getDrawable(context, com.cvs.launch.R.drawable.car_logo_default)
-        ?: return@runCatching null
-    val raw = drawable.toBitmap(512, 512, Bitmap.Config.ARGB_8888)
-    processCarLogo(raw)
+private fun logoBitmap(
+    context: Context,
+    drawableId: Int,
+    clearEnclosedWhite: Boolean = true
+): ImageBitmap? = runCatching {
+    // Decode bitmaps at their native pixel size (inScaled = false) so a high
+    // density screen does not blow the artwork up in memory. Vector drawables
+    // fall back to a rendered bitmap.
+    val options = BitmapFactory.Options().apply {
+        inScaled = false
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    var raw = BitmapFactory.decodeResource(context.resources, drawableId, options)
+    if (raw == null) {
+        val drawable = ContextCompat.getDrawable(context, drawableId)
+            ?: return@runCatching null
+        raw = drawable.toBitmap(512, 512, Bitmap.Config.ARGB_8888)
+    }
+    if (raw == null) return@runCatching null
+
+    val longest = maxOf(raw.width, raw.height)
+    val scaled = if (longest > 900) {
+        val ratio = 900f / longest
+        Bitmap.createScaledBitmap(
+            raw,
+            (raw.width * ratio).toInt().coerceAtLeast(1),
+            (raw.height * ratio).toInt().coerceAtLeast(1),
+            true
+        )
+    } else {
+        raw
+    }
+    processCarLogo(scaled, clearEnclosedWhite)
 }.getOrNull()
+
+private fun defaultLogoBitmap(context: Context): ImageBitmap? =
+    logoBitmap(context, com.cvs.launch.R.drawable.car_logo_default)
+
+/** Bottom-bar button artwork: outer white only, the white bodywork stays intact. */
+private fun carLogoButtonBitmap(context: Context): ImageBitmap? =
+    logoBitmap(
+        context,
+        com.cvs.launch.R.drawable.car_logo_button,
+        clearEnclosedWhite = false
+    )
+
+private fun silhouetteLogoBitmap(context: Context): ImageBitmap? =
+    logoBitmap(context, com.cvs.launch.R.drawable.car_logo_silhouette)
+
+private fun defaultLogoState(context: Context): LogoState {
+    val bitmap = defaultLogoBitmap(context)
+    return if (bitmap != null) LogoState.BitmapLogo(bitmap) else LogoState.None
+}
+
+private fun silhouetteLogoState(context: Context): LogoState {
+    val bitmap = silhouetteLogoBitmap(context)
+    return if (bitmap != null) LogoState.BitmapLogo(bitmap) else LogoState.None
+}
 
 /**
  * Cleans a car logo before it is placed in the centre square:
- *  1. If all four corners are white/light-grey, flood-fill every connected
- *     white area (outer background + enclosed white gaps inside letters and
- *     emblems) to transparent. Chrome/grey tones are untouched because the
- *     threshold is very high. Already transparent logos skip this step.
- *  2. Crop the empty border using an alpha > 10 bounding box.
+ *  1. Already transparent artwork (all four corners alpha < 20) is left alone.
+ *  2. Otherwise every white area is flood-filled to transparent: the outer
+ *     background starting from the image border, plus (only when
+ *     [clearEnclosedWhite] is true) the enclosed white pockets inside letters
+ *     and emblems. A pixel only counts as white when r/g/b >= 244 and the
+ *     chroma spread is <= 14, so coloured chrome reflections survive. The
+ *     bottom-bar button passes false so its white bodywork is never pierced.
+ *  3. Light neutral fringe pixels (min channel >= 215) that touch a
+ *     transparent neighbour are feathered instead of leaving a hard halo.
+ *  4. The empty border is cropped using an alpha > 15 bounding box.
  *
  * Uses BitmapFactory + asImageBitmap only, no image loading library.
  */
-private fun processCarLogo(source: Bitmap): ImageBitmap? = runCatching {
+private fun processCarLogo(
+    source: Bitmap,
+    clearEnclosedWhite: Boolean = true
+): ImageBitmap? = runCatching {
     val bitmap = source.copy(Bitmap.Config.ARGB_8888, true) ?: source
     val width = bitmap.width
     val height = bitmap.height
@@ -134,51 +200,99 @@ private fun processCarLogo(source: Bitmap): ImageBitmap? = runCatching {
         val r = (pixel shr 16) and 0xFF
         val g = (pixel shr 8) and 0xFF
         val b = pixel and 0xFF
-        return r > 235 && g > 235 && b > 235
+        return r >= 244 && g >= 244 && b >= 244 &&
+            (maxOf(r, g, b) - minOf(r, g, b)) <= 14
     }
 
     val corners = intArrayOf(0, width - 1, (height - 1) * width, width * height - 1)
     val alreadyTransparent = corners.all { alphaOf(pixels[it]) < 20 }
     if (!alreadyTransparent) {
-        val cornersWhite = corners.all { alphaOf(pixels[it]) > 0 && isWhite(pixels[it]) }
-        if (cornersWhite) {
-            val visited = BooleanArray(pixels.size)
-            val queue = IntArray(pixels.size)
-            for (start in pixels.indices) {
-                if (visited[start]) continue
-                if (alphaOf(pixels[start]) == 0 || !isWhite(pixels[start])) {
-                    visited[start] = true
-                    continue
-                }
-                var head = 0
-                var tail = 0
-                queue[tail++] = start
-                visited[start] = true
-                while (head < tail) {
-                    val index = queue[head++]
-                    pixels[index] = pixels[index] and 0x00FFFFFF
-                    val x = index % width
-                    val y = index / width
+        val visited = BooleanArray(pixels.size)
+        val queue = IntArray(pixels.size)
 
-                    fun enqueue(neighbour: Int) {
-                        if (visited[neighbour]) return
-                        visited[neighbour] = true
-                        if (alphaOf(pixels[neighbour]) > 0 && isWhite(pixels[neighbour])) {
-                            queue[tail++] = neighbour
-                        }
+        fun floodFillWhite(start: Int) {
+            if (visited[start]) return
+            visited[start] = true
+            if (alphaOf(pixels[start]) == 0 || !isWhite(pixels[start])) return
+
+            var head = 0
+            var tail = 0
+            queue[tail++] = start
+
+            while (head < tail) {
+                val index = queue[head++]
+                pixels[index] = pixels[index] and 0x00FFFFFF
+                val x = index % width
+                val y = index / width
+
+                fun enqueue(neighbour: Int) {
+                    if (visited[neighbour]) return
+                    visited[neighbour] = true
+                    if (alphaOf(pixels[neighbour]) > 0 && isWhite(pixels[neighbour])) {
+                        queue[tail++] = neighbour
                     }
+                }
 
-                    if (x > 0) enqueue(index - 1)
-                    if (x < width - 1) enqueue(index + 1)
-                    if (y > 0) enqueue(index - width)
-                    if (y < height - 1) enqueue(index + width)
+                if (x > 0) enqueue(index - 1)
+                if (x < width - 1) enqueue(index + 1)
+                if (y > 0) enqueue(index - width)
+                if (y < height - 1) enqueue(index + width)
+            }
+        }
+
+        // Outer background: seed from every white border pixel.
+        for (x in 0 until width) {
+            floodFillWhite(x)
+            floodFillWhite((height - 1) * width + x)
+        }
+        for (y in 0 until height) {
+            floodFillWhite(y * width)
+            floodFillWhite(y * width + width - 1)
+        }
+        // Enclosed white pockets inside letters / emblems. The bottom-bar
+        // button skips this so the white car body is not punched through.
+        if (clearEnclosedWhite) {
+            for (index in pixels.indices) {
+                if (!visited[index] && alphaOf(pixels[index]) > 0 && isWhite(pixels[index])) {
+                    floodFillWhite(index)
                 }
             }
-            bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
         }
+
+        // Feather the light neutral fringe next to transparency.
+        val softened = pixels.copyOf()
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                val index = row + x
+                val pixel = pixels[index]
+                val alpha = alphaOf(pixel)
+                if (alpha == 0) continue
+
+                val touchesTransparent =
+                    (x > 0 && alphaOf(pixels[index - 1]) == 0) ||
+                        (x < width - 1 && alphaOf(pixels[index + 1]) == 0) ||
+                        (y > 0 && alphaOf(pixels[index - width]) == 0) ||
+                        (y < height - 1 && alphaOf(pixels[index + width]) == 0)
+                if (!touchesTransparent) continue
+
+                val r = (pixel shr 16) and 0xFF
+                val g = (pixel shr 8) and 0xFF
+                val b = pixel and 0xFF
+                val minChannel = minOf(r, g, b)
+                val maxChannel = maxOf(r, g, b)
+                if (minChannel < 215 || maxChannel - minChannel > 14) continue
+
+                val strength = ((minChannel - 215) / 40f).coerceIn(0f, 1f)
+                val softenedAlpha = (alpha * (1f - strength)).toInt().coerceIn(0, 255)
+                softened[index] = (softenedAlpha shl 24) or (pixel and 0x00FFFFFF)
+            }
+        }
+        softened.copyInto(pixels)
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
     }
 
-    // Crop empty margins.
+    // Crop transparent margins (alpha > 15).
     var minX = width
     var minY = height
     var maxX = -1
@@ -186,7 +300,7 @@ private fun processCarLogo(source: Bitmap): ImageBitmap? = runCatching {
     for (y in 0 until height) {
         val row = y * width
         for (x in 0 until width) {
-            if (alphaOf(pixels[row + x]) > 10) {
+            if (alphaOf(pixels[row + x]) > 15) {
                 if (x < minX) minX = x
                 if (x > maxX) maxX = x
                 if (y < minY) minY = y
@@ -254,8 +368,9 @@ private fun BrandEmblem(brand: String, modifier: Modifier = Modifier, alpha: Flo
 }
 
 /**
- * Shared artwork resolver: single image, brand emblem, default vector or none.
- * Uses BitmapFactory + asImageBitmap() only (no Coil).
+ * Shared artwork resolver: picked image, brand emblem, bundled default or the
+ * generic silhouette for an explicit "Yok". Uses BitmapFactory +
+ * asImageBitmap() only (no Coil).
  */
 @Composable
 fun CarLogoArtwork(
@@ -268,20 +383,23 @@ fun CarLogoArtwork(
     val revision = CarLogoChange.revision
 
     val state = remember(revision) {
+        val uriValue = prefs.carLogoUri
         when {
-            prefs.carLogoUri == "none" -> LogoState.None
-            !prefs.carLogoUri.isNullOrBlank() -> {
+            // "Yok" explicitly asks for the generic green car silhouette.
+            uriValue == LOGO_NONE -> silhouetteLogoState(context)
+            // "Varsayılan" shows the bundled clean artwork.
+            uriValue == LOGO_DEFAULT -> defaultLogoState(context)
+            !uriValue.isNullOrBlank() -> {
                 val bitmap = runCatching {
-                    decodeBitmap(context, Uri.parse(prefs.carLogoUri!!))
+                    decodeBitmap(context, Uri.parse(uriValue))
                 }.getOrNull()?.let { processCarLogo(it) }
-                val resolved = bitmap ?: defaultLogoBitmap(context)
-                if (resolved != null) LogoState.BitmapLogo(resolved) else LogoState.Default
+                // A broken URI (permission lost, deleted file) falls back to
+                // the bundled logo instead of leaving the square empty.
+                if (bitmap != null) LogoState.BitmapLogo(bitmap)
+                else defaultLogoState(context)
             }
             !prefs.carLogoBrand.isNullOrBlank() -> LogoState.BrandLogo(prefs.carLogoBrand!!)
-            else -> {
-                val bitmap = defaultLogoBitmap(context)
-                if (bitmap != null) LogoState.BitmapLogo(bitmap) else LogoState.Default
-            }
+            else -> LogoState.None
         }
     }
 
@@ -298,25 +416,22 @@ fun CarLogoArtwork(
             modifier = modifier,
             alpha = alpha
         )
-        LogoState.Default -> Image(
-            painter = painterResource(id = com.cvs.launch.R.drawable.car_logo_default),
-            contentDescription = null,
-            contentScale = contentScale,
-            modifier = modifier.graphicsLayer { this.alpha = alpha }
-        )
     }
 }
 
-/** Compact, tappable logo badge for the bottom bar (no text inside). */
+/**
+ * Compact, tappable selector button for the bottom bar. It always shows the
+ * bundled [R.drawable.car_logo_button] artwork (never the selected brand /
+ * folder / gallery logo) and only opens [CarLogoSelectorDialog]; the selected
+ * logo is used exclusively as the centre-square background.
+ */
 @Composable
 fun CarLogoBadge(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val prefs = remember { AppPrefs.get(context) }
-    val revision = CarLogoChange.revision
-    val noLogo = remember(revision) { prefs.carLogoUri == "none" }
+    val buttonBitmap = remember(context) { carLogoButtonBitmap(context) }
 
     Box(
         modifier = modifier
@@ -326,10 +441,20 @@ fun CarLogoBadge(
             .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (noLogo) {
-            Icon(Icons.Filled.Star, contentDescription = null, tint = Cvs.Mint, modifier = Modifier.size(18.dp))
+        if (buttonBitmap != null) {
+            Image(
+                bitmap = buttonBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
         } else {
-            CarLogoArtwork(modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            Icon(
+                Icons.Filled.Star,
+                contentDescription = null,
+                tint = Cvs.Mint,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
@@ -483,20 +608,22 @@ fun CarLogoSelectorDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.width(230.dp).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val usingDefault = prefs.carLogoUri == null && prefs.carLogoBrand == null
+                    val usingDefault = prefs.carLogoUri == LOGO_DEFAULT
+                    val usingCustom = !prefs.carLogoUri.isNullOrBlank() &&
+                        prefs.carLogoUri != LOGO_NONE && prefs.carLogoUri != LOGO_DEFAULT
                     LogoOption(
                         icon = Icons.Filled.FolderOpen,
                         title = strings.carLogoFolder,
                         subtitle = if (prefs.carLogoFolderUri != null) strings.logoFolderSelected
                         else strings.selectLogoFolderPrompt,
-                        selected = prefs.carLogoFolderUri != null && !prefs.carLogoUri.isNullOrBlank(),
+                        selected = prefs.carLogoFolderUri != null && usingCustom,
                         onClick = { pickFolderLauncher.launch(null) }
                     )
                     LogoOption(
                         icon = Icons.Filled.Image,
                         title = strings.pickFromGallery,
                         subtitle = strings.searchLogos,
-                        selected = !prefs.carLogoUri.isNullOrBlank() && prefs.carLogoUri != "none",
+                        selected = usingCustom,
                         onClick = { pickImageLauncher.launch(arrayOf("image/*")) }
                     )
                     LogoOption(
@@ -505,7 +632,7 @@ fun CarLogoSelectorDialog(onDismiss: () -> Unit) {
                         subtitle = "CVS",
                         selected = usingDefault,
                         onClick = {
-                            prefs.carLogoUri = null
+                            prefs.carLogoUri = LOGO_DEFAULT
                             prefs.carLogoFolderUri = null
                             prefs.carLogoBrand = null
                             CarLogoChange.bump()
@@ -516,9 +643,9 @@ fun CarLogoSelectorDialog(onDismiss: () -> Unit) {
                         icon = Icons.Filled.Close,
                         title = strings.noLogo,
                         subtitle = "—",
-                        selected = prefs.carLogoUri == "none",
+                        selected = prefs.carLogoUri == LOGO_NONE,
                         onClick = {
-                            prefs.carLogoUri = "none"
+                            prefs.carLogoUri = LOGO_NONE
                             prefs.carLogoFolderUri = null
                             prefs.carLogoBrand = null
                             CarLogoChange.bump()

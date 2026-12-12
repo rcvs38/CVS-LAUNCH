@@ -358,6 +358,14 @@ class Strings(val lang: Lang) {
     )
     val openInBrowser = pick("Web'de Aç", "Im Web öffnen")
     val openInApp = pick("Uygulamada Aç", "In App öffnen")
+    val searchYoutube = pick("YouTube'da ara…", "Auf YouTube suchen…")
+    val youtubeList = pick("Liste", "Liste")
+    val youtubeSearchHint = pick(
+        "Bir arama yazın ve Ara'ya dokunun; sonuçlar burada listelenir.",
+        "Suchbegriff eingeben und Suchen antippen; die Treffer erscheinen hier."
+    )
+    val webLoadError = pick("Sayfa yüklenemedi", "Seite konnte nicht geladen werden")
+    val webSslError = pick("Güvenli bağlantı kurulamadı", "Sichere Verbindung fehlgeschlagen")
     // previous, next, playPause already defined above in Media section
     val play = pick("Oynat", "Abspielen")
     val pause = pick("Duraklat", "Pause")

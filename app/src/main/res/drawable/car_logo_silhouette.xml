@@ -8,12 +8,12 @@
     <path
         android:fillColor="#0B533B"
         android:pathData="M100,100m-95,0a95,95 0,1 1,190 0a95,95 0,1 1,-190 0" />
-    
+
     <!-- Stylized car silhouette -->
     <path
         android:fillColor="#9DFFE0"
         android:pathData="M40,120 L40,100 Q50,85 65,85 L135,85 Q150,85 160,100 L160,120 Z" />
-    
+
     <!-- Wheels -->
     <path
         android:fillColor="#05291F"
@@ -21,14 +21,9 @@
     <path
         android:fillColor="#05291F"
         android:pathData="M140,120m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
-    
+
     <!-- Window -->
     <path
         android:fillColor="#05291F"
         android:pathData="M70,100 Q75,88 85,88 L115,88 Q125,88 130,100 Z" />
-    
-    <!-- CVS text -->
-    <path
-        android:fillColor="#9DFFE0"
-        android:pathData="M100,145 L100,145" />
 </vector>

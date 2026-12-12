@@ -38,6 +38,7 @@ captures/
 *.keystore
 # Official car logos must never be published
 car_logo_default.png
+app/src/main/res/drawable/car_logo_button.png
 !/gradle/wrapper/gradle-wrapper.jar
 !/**/src/main/**/build.gradle.kts
 

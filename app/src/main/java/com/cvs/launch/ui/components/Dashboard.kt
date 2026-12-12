@@ -464,13 +464,7 @@ fun HorizontalDashboard(
             onPhoneFiles = { phoneFilesLauncher.launch(arrayOf("audio/*", "video/*")) },
             onUsb = { openUsbFolder() },
             onUsbLongPress = { usbTreeLauncher.launch(null) },
-            onYouTube = {
-                mediaController.showWeb(
-                    "https://m.youtube.com",
-                    strings.youtube,
-                    appPackage = "com.google.android.youtube"
-                )
-            },
+            onYouTube = { mediaController.openYouTube() },
             onNetflix = {
                 launchExternalApp("com.netflix.mediaclient", "https://www.netflix.com")
             },

@@ -180,6 +180,9 @@ class MediaPlaybackController(
         private set
     var webAppPackage by mutableStateOf<String?>(null)
         private set
+    /** True while the centre square shows the in-app YouTube search/player. */
+    var youtubeOpen by mutableStateOf(false)
+        private set
 
     val current: MediaItem? get() = items.getOrNull(currentIndex)
     val isVideo: Boolean get() = current?.isVideo == true
@@ -241,6 +244,7 @@ class MediaPlaybackController(
 
     fun setQueue(newItems: List<MediaItem>, autoPlay: Boolean, startIndex: Int = 0) {
         stopPlayers()
+        youtubeOpen = false
         webUrl = null
         webNote = null
         webAppPackage = null
@@ -387,6 +391,7 @@ class MediaPlaybackController(
     fun showWeb(url: String, note: String, appPackage: String? = null) {
         pausePlayback()
         stopPlayers()
+        youtubeOpen = false
         items = emptyList()
         webUrl = url
         webNote = note
@@ -397,6 +402,21 @@ class MediaPlaybackController(
         webUrl = null
         webNote = null
         webAppPackage = null
+    }
+
+    /** Opens the in-app YouTube search list / iframe player in the centre square. */
+    fun openYouTube() {
+        pausePlayback()
+        stopPlayers()
+        items = emptyList()
+        webUrl = null
+        webNote = null
+        webAppPackage = null
+        youtubeOpen = true
+    }
+
+    fun closeYouTube() {
+        youtubeOpen = false
     }
 
     fun dismissError() {
